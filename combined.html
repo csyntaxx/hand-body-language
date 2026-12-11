@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>제스처 인식</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      color: #fff;
+      font-family: sans-serif;
+    }
+    #status {
+      margin-bottom: 10px;
+      font-size: 14px;
+      color: #aaa;
+    }
+    .container { position: relative; }
+    video { display: none; }
+    canvas {
+      border-radius: 8px;
+      transform: scaleX(-1);
+      display: block;
+    }
+
+    /* ── 모드 전환 토글 ── */
+    #mode-toggle {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      background: rgba(0,0,0,0.65);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 20px;
+      overflow: hidden;
+      z-index: 10;
+    }
+    #mode-toggle button {
+      background: none;
+      border: none;
+      color: rgba(255,255,255,0.45);
+      padding: 7px 18px;
+      font-size: 13px;
+      font-family: sans-serif;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+    #mode-toggle button.active {
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+      font-weight: bold;
+    }
+    #mode-toggle button:hover:not(.active) {
+      background: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.7);
+    }
+
+    /* ── 가운데 큰 라벨 (손 모드: .visible / 몸 모드: .detecting .confirmed) ── */
+    #center-label {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 115px;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 0 4px 26px rgba(0,0,0,0.75);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+    #center-label.visible   { opacity: 1; }
+    #center-label.detecting { opacity: 0.30; }
+    #center-label.confirmed { opacity: 1; }
+
+    /* ── 홀드 진행 바 (몸 모드 전용) ── */
+    #hold-track {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 54%;
+      height: 5px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 3px;
+      overflow: hidden;
+      display: none;
+    }
+    #hold-bar {
+      height: 100%;
+      width: 0%;
+      background: #ffd740;
+      border-radius: 3px;
+      transition: width 0.05s linear, background 0.2s ease;
+    }
+    #hold-bar.confirmed { background: #69f0ae; }
+
+    /* ── 구석 칩 ── */
+    #corner-info {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: none;
+    }
+    .chip {
+      background: rgba(0,0,0,0.55);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 13px;
+      color: #e0e0e0;
+      white-space: nowrap;
+    }
+    .chip span { color: #80cbc4; font-weight: bold; }
+
+    /* ── 뒤로 가기 경고 (몸 모드 전용) ── */
+    #back-warning {
+      position: absolute;
+      bottom: 22%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.80);
+      color: #ffd740;
+      border: 1px solid rgba(255,215,64,0.35);
+      border-radius: 10px;
+      padding: 10px 24px;
+      font-size: 17px;
+      display: none;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* ── 디버그 패널 ── */
+    #debug-panel {
+      position: absolute;
+      bottom: 32px;
+      left: 12px;
+      background: rgba(0,0,0,0.82);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-family: monospace;
+      color: #ccc;
+      line-height: 1.65;
+      pointer-events: none;
+      display: none;
+      min-width: 255px;
+    }
+    #debug-panel.visible { display: block; }
+    #debug-panel .ok   { color: #69f0ae; }
+    #debug-panel .fail { color: #ff5252; }
+    .dbg-sec {
+      color: #80d8ff;
+      font-weight: bold;
+      margin-top: 6px;
+      margin-bottom: 1px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    #key-hint {
+      position: absolute;
+      bottom: 14px;
+      right: 12px;
+      font-size: 11px;
+      color: rgba(255,255,255,0.22);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="status">카메라 초기화 중...</div>
+  <div class="container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div id="center-label"></div>
+    <div id="hold-track"><div id="hold-bar"></div></div>
+    <div id="corner-info"></div>
+    <div id="back-warning">한 걸음 뒤로 가주세요</div>
+    <div id="mode-toggle">
+      <button id="btn-hand" class="active">손 모드</button>
+      <button id="btn-body">몸 모드</button>
+    </div>
+    <div id="debug-panel"></div>
+    <div id="key-hint">D : 디버그</div>
+  </div>
+
+  <script type="module">
+    import {
+      GestureRecognizer,
+      PoseLandmarker,
+      FilesetResolver,
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    // ── DOM ──
+    const video       = document.getElementById("video");
+    const canvas      = document.getElementById("canvas");
+    const ctx         = canvas.getContext("2d");
+    const status      = document.getElementById("status");
+    const centerLabel = document.getElementById("center-label");
+    const holdTrack   = document.getElementById("hold-track");
+    const holdBar     = document.getElementById("hold-bar");
+    const cornerInfo  = document.getElementById("corner-info");
+    const backWarning = document.getElementById("back-warning");
+    const debugPanel  = document.getElementById("debug-panel");
+    const btnHand     = document.getElementById("btn-hand");
+    const btnBody     = document.getElementById("btn-body");
+
+    // ── 공통 유틸 ──
+    function dist2d(a, b) {
+      return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+    }
+
+    // ══════════════════════════════════════════════════
+    //  모드 전환
+    // ══════════════════════════════════════════════════
+    let currentMode = "hand";
+
+    function switchMode(mode) {
+      if (mode === currentMode) return;
+      currentMode = mode;
+
+      btnHand.classList.toggle("active", mode === "hand");
+      btnBody.classList.toggle("active", mode === "body");
+
+      // 공통 UI 초기화
+      centerLabel.className    = "";
+      centerLabel.style.color  = "#fff";
+      centerLabel.textContent  = "";
+      cornerInfo.innerHTML     = "";
+      backWarning.style.display = "none";
+
+      // 홀드 바: 몸 모드에서만 표시
+      holdTrack.style.display = mode === "body" ? "block" : "none";
+      holdBar.style.width     = "0%";
+      holdBar.className       = "";
+
+      // 몸 모드 홀드 타이머 초기화
+      holdGesture   = null;
+      holdStartTime = null;
+
+      status.textContent = mode === "hand"
+        ? "손을 카메라에 보여주세요"
+        : "상반신 전체가 보이게 서 주세요";
+    }
+
+    btnHand.addEventListener("click", () => switchMode("hand"));
+    btnBody.addEventListener("click", () => switchMode("body"));
+
+    // ══════════════════════════════════════════════════
+    //  손 모드
+    // ══════════════════════════════════════════════════
+    const GESTURE_LABELS = {
+      Thumb_Up:  "굿",
+      Victory:   "브이",
+      Open_Palm: "안녕",
+    };
+
+    const HAND_CONNS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+
+    const SH_CLOSE = 0.30;
+    const SH_CURL  = 1.90;
+    const HH_INDEX = 0.45;
+    const HH_THUMB = 0.60;
+
+    function handSize(lm) { return dist2d(lm[0], lm[9]); }
+
+    function detectSmallHeart(lm) {
+      const hs = handSize(lm);
+      const v = {
+        thumbIndex: dist2d(lm[4],  lm[8])  / hs,
+        middleCurl: dist2d(lm[12], lm[0])  / hs,
+        ringCurl:   dist2d(lm[16], lm[0])  / hs,
+        pinkyCurl:  dist2d(lm[20], lm[0])  / hs,
+      };
+      return {
+        detected: v.thumbIndex < SH_CLOSE && v.middleCurl < SH_CURL
+                  && v.ringCurl < SH_CURL && v.pinkyCurl < SH_CURL,
+        values: v,
+      };
+    }
+
+    function detectHandHeart(result) {
+      if (result.landmarks.length < 2) return { detected: false, values: null };
+      const h0 = result.landmarks[0], h1 = result.landmarks[1];
+      const avgHs = (handSize(h0) + handSize(h1)) / 2;
+      const v = {
+        indexDist: dist2d(h0[8], h1[8]) / avgHs,
+        thumbDist: dist2d(h0[4], h1[4]) / avgHs,
+      };
+      return { detected: v.indexDist < HH_INDEX && v.thumbDist < HH_THUMB, values: v };
+    }
+
+    function detectCustomGestures(result) {
+      const hh = detectHandHeart(result);
+      if (hh.detected) return { name: "손하트", label: "손하트" };
+      for (const lm of result.landmarks) {
+        const sh = detectSmallHeart(lm);
+        if (sh.detected) return { name: "작은 하트", label: "작은 하트" };
+      }
+      return null;
+    }
+
+    function runHandFrame(result) {
+      // 손 그리기
+      for (const lm of result.landmarks) {
+        ctx.strokeStyle = "#00e5ff";
+        ctx.lineWidth   = 2;
+        for (const [a, b] of HAND_CONNS) {
+          ctx.beginPath();
+          ctx.moveTo(lm[a].x * canvas.width, lm[a].y * canvas.height);
+          ctx.lineTo(lm[b].x * canvas.width, lm[b].y * canvas.height);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#ff4081";
+        for (const p of lm) {
+          ctx.beginPath();
+          ctx.arc(p.x * canvas.width, p.y * canvas.height, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 제스처 판정 (커스텀 우선)
+      const custom = detectCustomGestures(result);
+
+      if (custom) {
+        centerLabel.textContent = custom.label;
+        centerLabel.classList.add("visible");
+      } else {
+        let found = null;
+        for (const gestures of result.gestures) {
+          const top = gestures[0];
+          if (top && GESTURE_LABELS[top.categoryName]) { found = top; break; }
+        }
+        if (found) {
+          centerLabel.textContent = GESTURE_LABELS[found.categoryName];
+          centerLabel.classList.add("visible");
+        } else {
+          centerLabel.classList.remove("visible");
+        }
+      }
+
+      // 구석 칩
+      cornerInfo.innerHTML = "";
+      if (custom) {
+        const chip = document.createElement("div");
+        chip.className = "chip";
+        chip.innerHTML = `${custom.name} <span>커스텀</span>`;
+        cornerInfo.appendChild(chip);
+      } else {
+        for (const gestures of result.gestures) {
+          const top = gestures[0];
+          if (!top || top.categoryName === "None") continue;
+          const chip = document.createElement("div");
+          chip.className = "chip";
+          chip.innerHTML = `${top.categoryName} <span>${Math.round(top.score * 100)}%</span>`;
+          cornerInfo.appendChild(chip);
+        }
+      }
+
+      if (debugMode) updateHandDebug(result);
+    }
+
+    // ══════════════════════════════════════════════════
+    //  몸 모드
+    // ══════════════════════════════════════════════════
+    const POSE_GESTURES = {
+      MARU:   { label: "まる",     color: "#ff4081" },
+      BATSU:  { label: "ばつ",     color: "#00e5ff" },
+      BANZAI: { label: "ばんざい", color: "#ffd740" },
+    };
+
+    const ARM_CONNS  = [[11,12],[11,13],[13,15],[12,14],[14,16]];
+    const ARM_POINTS = [11, 12, 13, 14, 15, 16];
+
+    const MARU_ABOVE   = 0.30;
+    const MARU_CLOSE   = 0.65;
+    const BANZAI_ABOVE = 0.50;
+    const BANZAI_WIDE  = 1.50;
+    const BATSU_MID    = 0.10;
+    const BATSU_LOW    = 1.50;
+    const HOLD_MS      = 800;
+
+    let holdGesture   = null;
+    let holdStartTime = null;
+
+    function isUpperBodyVisible(lm) {
+      return ARM_POINTS.every(i => lm[i]?.visibility > 0.5);
+    }
+
+    function detectPoseGesture(lm) {
+      if (!isUpperBodyVisible(lm)) return "STEP_BACK";
+      const SW = dist2d(lm[11], lm[12]);
+      if (SW < 0.01) return null;
+
+      const nose = lm[0];
+      const lW = lm[15], rW = lm[16];
+      const lS = lm[11], rS = lm[12];
+      const midX   = (lS.x + rS.x) / 2;
+      const wDist  = dist2d(lW, rW) / SW;
+
+      if (lW.y < nose.y - SW * MARU_ABOVE &&
+          rW.y < nose.y - SW * MARU_ABOVE &&
+          wDist < MARU_CLOSE) return "MARU";
+
+      if (lW.y < lS.y - SW * BANZAI_ABOVE &&
+          rW.y < rS.y - SW * BANZAI_ABOVE &&
+          wDist > BANZAI_WIDE) return "BANZAI";
+
+      const atChest = (y) => y > lS.y - SW * 0.3 && y < lS.y + SW * BATSU_LOW;
+      if (lW.x < midX - SW * BATSU_MID &&
+          rW.x > midX + SW * BATSU_MID &&
+          atChest(lW.y) && atChest(rW.y)) return "BATSU";
+
+      return null;
+    }
+
+    function updateHold(detected) {
+      const g = detected === "STEP_BACK" ? null : detected;
+      if (g !== holdGesture) {
+        holdGesture   = g;
+        holdStartTime = g ? performance.now() : null;
+      }
+      if (!holdGesture) return { gesture: null, progress: 0, confirmed: false };
+      const progress = Math.min((performance.now() - holdStartTime) / HOLD_MS, 1.0);
+      return { gesture: holdGesture, progress, confirmed: progress >= 1.0 };
+    }
+
+    function runBodyFrame(lm) {
+      // 상반신 그리기
+      if (lm) {
+        ctx.strokeStyle = "#00e5ff";
+        ctx.lineWidth   = 3;
+        for (const [a, b] of ARM_CONNS) {
+          if (!lm[a] || !lm[b]) continue;
+          ctx.beginPath();
+          ctx.moveTo(lm[a].x * canvas.width, lm[a].y * canvas.height);
+          ctx.lineTo(lm[b].x * canvas.width, lm[b].y * canvas.height);
+          ctx.stroke();
+        }
+        for (const i of ARM_POINTS) {
+          if (!lm[i]) continue;
+          ctx.beginPath();
+          ctx.arc(lm[i].x * canvas.width, lm[i].y * canvas.height, 7, 0, Math.PI * 2);
+          ctx.fillStyle = (i === 11 || i === 12) ? "#ffd740" : "#ff4081";
+          ctx.fill();
+        }
+      }
+
+      const detected = lm ? detectPoseGesture(lm) : "STEP_BACK";
+      const hold     = updateHold(detected);
+
+      // 뒤로 가기 경고
+      backWarning.style.display = detected === "STEP_BACK" ? "block" : "none";
+
+      // 가운데 라벨
+      if (hold.gesture) {
+        const def = POSE_GESTURES[hold.gesture];
+        centerLabel.textContent = def.label;
+        centerLabel.className   = hold.confirmed ? "confirmed" : "detecting";
+        centerLabel.style.color = hold.confirmed ? def.color : "#fff";
+      } else {
+        centerLabel.className   = "";
+        centerLabel.style.color = "#fff";
+      }
+
+      // 홀드 바
+      holdBar.style.width = `${hold.progress * 100}%`;
+      holdBar.className   = hold.confirmed ? "confirmed" : "";
+
+      // 구석 칩
+      cornerInfo.innerHTML = "";
+      if (hold.gesture) {
+        const chip = document.createElement("div");
+        chip.className = "chip";
+        chip.innerHTML = `${POSE_GESTURES[hold.gesture].label} <span>${Math.round(hold.progress * 100)}%</span>`;
+        cornerInfo.appendChild(chip);
+      }
+
+      if (debugMode && lm) updateBodyDebug(lm);
+    }
+
+    // ══════════════════════════════════════════════════
+    //  디버그 패널 (D 키 토글)
+    // ══════════════════════════════════════════════════
+    let debugMode = false;
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "d" || e.key === "D") {
+        debugMode = !debugMode;
+        debugPanel.classList.toggle("visible", debugMode);
+        if (!debugMode) debugPanel.innerHTML = "";
+      }
+    });
+
+    function fmt(v) { return typeof v === "number" ? v.toFixed(2) : "?"; }
+    function vc(val, thresh, below) {
+      const ok = below ? val < thresh : val > thresh;
+      return `<span class="${ok ? "ok" : "fail"}">${fmt(val)}</span> ${below ? "&lt;" : "&gt;"} ${thresh} <span class="${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"}</span>`;
+    }
+    function tk(ok) { return `<span class="${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"}</span>`; }
+
+    function updateHandDebug(result) {
+      let h = `<div style="color:#ffd740;margin-bottom:4px">🔍 DEBUG 손 모드 &nbsp;<small style="color:#555">D 키로 토글</small></div>`;
+      result.landmarks.forEach((lm, i) => {
+        const hs = handSize(lm);
+        const { values: v, detected } = detectSmallHeart(lm);
+        h += `<div class="dbg-sec">Hand ${i + 1} &nbsp;<small>hs=${fmt(hs)}</small></div>`;
+        h += `<div>thumb-index: ${vc(v.thumbIndex, SH_CLOSE, true)}</div>`;
+        h += `<div>middle curl: ${vc(v.middleCurl, SH_CURL,  true)}</div>`;
+        h += `<div>ring   curl: ${vc(v.ringCurl,   SH_CURL,  true)}</div>`;
+        h += `<div>pinky  curl: ${vc(v.pinkyCurl,  SH_CURL,  true)}</div>`;
+        h += `<div>→ 작은 하트 ${tk(detected)}</div>`;
+      });
+      const { values: hv, detected: hd } = detectHandHeart(result);
+      h += `<div class="dbg-sec">손하트 (양손)</div>`;
+      if (hv) {
+        h += `<div>index dist: ${vc(hv.indexDist, HH_INDEX, true)}</div>`;
+        h += `<div>thumb dist: ${vc(hv.thumbDist, HH_THUMB, true)}</div>`;
+      } else {
+        h += `<div style="color:#555">손이 2개 필요</div>`;
+      }
+      h += `<div>→ 손하트 ${tk(hd)}</div>`;
+      debugPanel.innerHTML = h;
+    }
+
+    function updateBodyDebug(lm) {
+      const SW   = dist2d(lm[11], lm[12]);
+      const nose = lm[0];
+      const lW = lm[15], rW = lm[16];
+      const lS = lm[11], rS = lm[12];
+      const midX = (lS.x + rS.x) / 2;
+      const wDist = dist2d(lW, rW) / SW;
+
+      let h = `<div style="color:#ffd740;margin-bottom:4px">🔍 DEBUG 몸 모드 &nbsp;<small style="color:#555">D 키로 토글</small></div>`;
+      h += `<div>SW=${fmt(SW)} &nbsp; midX=${fmt(midX)}</div>`;
+
+      h += `<div class="dbg-sec">まる (코 위 + 가까이)</div>`;
+      h += `<div>lWrist↑nose: ${vc((nose.y - lW.y) / SW, MARU_ABOVE,   false)}</div>`;
+      h += `<div>rWrist↑nose: ${vc((nose.y - rW.y) / SW, MARU_ABOVE,   false)}</div>`;
+      h += `<div>wrist dist:  ${vc(wDist,               MARU_CLOSE,   true)}</div>`;
+
+      h += `<div class="dbg-sec">ばんざい (어깨 위 + 넓게)</div>`;
+      h += `<div>lWrist↑lSh: ${vc((lS.y - lW.y) / SW, BANZAI_ABOVE, false)}</div>`;
+      h += `<div>rWrist↑rSh: ${vc((rS.y - rW.y) / SW, BANZAI_ABOVE, false)}</div>`;
+      h += `<div>wrist dist: ${vc(wDist,               BANZAI_WIDE,  false)}</div>`;
+
+      h += `<div class="dbg-sec">ばつ (가슴 교차)</div>`;
+      h += `<div>lWrist cross: ${vc((midX - lW.x) / SW, BATSU_MID, false)}</div>`;
+      h += `<div>rWrist cross: ${vc((rW.x - midX) / SW, BATSU_MID, false)}</div>`;
+      const lChest = lW.y > lS.y - SW * 0.3 && lW.y < lS.y + SW * BATSU_LOW;
+      const rChest = rW.y > lS.y - SW * 0.3 && rW.y < lS.y + SW * BATSU_LOW;
+      h += `<div>lWrist chest: ${tk(lChest)}</div>`;
+      h += `<div>rWrist chest: ${tk(rChest)}</div>`;
+
+      debugPanel.innerHTML = h;
+    }
+
+    // ══════════════════════════════════════════════════
+    //  초기화 및 메인 루프
+    // ══════════════════════════════════════════════════
+    let gestureRecognizer, poseLandmarker;
+
+    async function init() {
+      status.textContent = "모델 로딩 중... (최초 한 번)";
+
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+
+      // 두 모델을 병렬로 로드해 대기 시간 최소화
+      [gestureRecognizer, poseLandmarker] = await Promise.all([
+        GestureRecognizer.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          numHands: 2,
+        }),
+        PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+        }),
+      ]);
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      video.srcObject = stream;
+      video.addEventListener("loadeddata", () => {
+        canvas.width  = video.videoWidth;
+        canvas.height = video.videoHeight;
+        status.textContent = "손을 카메라에 보여주세요";
+        requestAnimationFrame(detect);
+      });
+    }
+
+    // 매 프레임: 현재 모드에 맞는 인식만 실행
+    function detect() {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      if (currentMode === "hand") {
+        const result = gestureRecognizer.recognizeForVideo(video, performance.now());
+        runHandFrame(result);
+      } else {
+        const result = poseLandmarker.detectForVideo(video, performance.now());
+        runBodyFrame(result.landmarks?.[0] ?? null);
+      }
+
+      requestAnimationFrame(detect);
+    }
+
+    init().catch((err) => {
+      status.textContent = "오류: " + err.message;
+      console.error(err);
+    });
+  </script>
+</body>
+</html>

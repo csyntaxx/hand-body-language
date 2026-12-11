@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>손 인식</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      color: #fff;
+      font-family: sans-serif;
+    }
+    #status {
+      margin-bottom: 10px;
+      font-size: 14px;
+      color: #aaa;
+    }
+    .container {
+      position: relative;
+    }
+    video {
+      display: none;
+    }
+    canvas {
+      border-radius: 8px;
+      transform: scaleX(-1); /* 거울 반전 */
+      display: block;
+    }
+    /* 가운데 큰 라벨 */
+    #center-label {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 120px;
+      font-weight: bold;
+      color: #fff;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.7);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      white-space: nowrap;
+    }
+    #center-label.visible {
+      opacity: 1;
+    }
+    /* 구석 제스처 정보 */
+    #corner-info {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: none;
+    }
+    .gesture-chip {
+      background: rgba(0,0,0,0.55);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 13px;
+      color: #e0e0e0;
+      white-space: nowrap;
+    }
+    .gesture-chip span {
+      color: #80cbc4;
+      font-weight: bold;
+    }
+    /* 디버그 패널 */
+    #debug-panel {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      background: rgba(0, 0, 0, 0.80);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-family: monospace;
+      color: #ccc;
+      line-height: 1.65;
+      pointer-events: none;
+      display: none;
+      min-width: 240px;
+    }
+    #debug-panel.visible { display: block; }
+    #debug-panel .ok   { color: #69f0ae; }
+    #debug-panel .fail { color: #ff5252; }
+    .dbg-section {
+      color: #80d8ff;
+      font-weight: bold;
+      margin-top: 6px;
+      margin-bottom: 1px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    #key-hint {
+      position: absolute;
+      bottom: 12px;
+      right: 12px;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.22);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="status">카메라 초기화 중...</div>
+  <div class="container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div id="center-label"></div>
+    <div id="corner-info"></div>
+    <div id="debug-panel"></div>
+    <div id="key-hint">D : 디버그</div>
+  </div>
+
+  <!-- MediaPipe Tasks Vision CDN -->
+  <script type="module">
+    import {
+      GestureRecognizer,
+      FilesetResolver,
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    const video       = document.getElementById("video");
+    const canvas      = document.getElementById("canvas");
+    const ctx         = canvas.getContext("2d");
+    const status      = document.getElementById("status");
+    const centerLabel = document.getElementById("center-label");
+    const cornerInfo  = document.getElementById("corner-info");
+    const debugPanel  = document.getElementById("debug-panel");
+
+    // ── 기본 제스처 → 표시 텍스트 ──
+    const GESTURE_LABELS = {
+      Thumb_Up:  "굿",
+      Victory:   "브이",
+      Open_Palm: "안녕",
+    };
+
+    // ── 손 관절 연결 순서 ──
+    const CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+
+    // ── 커스텀 제스처 임계값 ──
+    // 모든 거리는 handSize(손목→중지MCP)로 나눈 정규화 값
+    const SH_CLOSE = 0.30; // 작은 하트: 엄지-검지 끝 거리
+    const SH_CURL  = 1.90; // 작은 하트: 중지·약지·소지 접힘 (tip-wrist / hs)
+    const HH_INDEX = 0.45; // 손하트: 양손 검지 끝 거리 / 평균 손 크기
+    const HH_THUMB = 0.60; // 손하트: 양손 엄지 끝 거리 / 평균 손 크기
+
+    // ── 유틸 ──
+    function dist2d(a, b) {
+      return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+    }
+    function handSize(lm) {
+      return dist2d(lm[0], lm[9]); // 손목(0) → 중지 MCP(9)
+    }
+
+    // ── 커스텀 제스처: 작은 하트 (한 손) ──
+    // 엄지(4)·검지(8) 끝이 가까움 + 중지·약지·소지 접힘
+    function detectSmallHeart(lm) {
+      const hs = handSize(lm);
+      const v = {
+        thumbIndex: dist2d(lm[4], lm[8]) / hs,
+        middleCurl: dist2d(lm[12], lm[0]) / hs,
+        ringCurl:   dist2d(lm[16], lm[0]) / hs,
+        pinkyCurl:  dist2d(lm[20], lm[0]) / hs,
+      };
+      const detected = (
+        v.thumbIndex < SH_CLOSE &&
+        v.middleCurl < SH_CURL  &&
+        v.ringCurl   < SH_CURL  &&
+        v.pinkyCurl  < SH_CURL
+      );
+      return { detected, values: v };
+    }
+
+    // ── 커스텀 제스처: 손하트 (양손) ──
+    // 양손 검지 끝끼리 + 엄지 끝끼리 가까움
+    function detectHandHeart(result) {
+      if (result.landmarks.length < 2) return { detected: false, values: null };
+      const h0 = result.landmarks[0];
+      const h1 = result.landmarks[1];
+      const avgHs = (handSize(h0) + handSize(h1)) / 2;
+      const v = {
+        indexDist: dist2d(h0[8], h1[8]) / avgHs,
+        thumbDist: dist2d(h0[4], h1[4]) / avgHs,
+      };
+      return {
+        detected: v.indexDist < HH_INDEX && v.thumbDist < HH_THUMB,
+        values: v,
+      };
+    }
+
+    // ── 커스텀 제스처 우선 판정 ──
+    function detectCustomGestures(result) {
+      // 손하트(양손) 먼저
+      const hh = detectHandHeart(result);
+      if (hh.detected) return { name: "손하트", label: "손하트" };
+
+      // 작은 하트(한 손)
+      for (const lm of result.landmarks) {
+        const sh = detectSmallHeart(lm);
+        if (sh.detected) return { name: "작은 하트", label: "작은 하트" };
+      }
+
+      return null;
+    }
+
+    // ── MediaPipe 초기화 ──
+    let gestureRecognizer;
+
+    async function init() {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      gestureRecognizer = await GestureRecognizer.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numHands: 2,
+      });
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      video.srcObject = stream;
+      video.addEventListener("loadeddata", () => {
+        canvas.width  = video.videoWidth;
+        canvas.height = video.videoHeight;
+        status.textContent = "손을 카메라에 보여주세요";
+        requestAnimationFrame(detect);
+      });
+    }
+
+    // ── 매 프레임 처리 ──
+    function detect() {
+      const result = gestureRecognizer.recognizeForVideo(video, performance.now());
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      for (const lm of result.landmarks) {
+        drawConnections(lm);
+        drawPoints(lm);
+      }
+
+      const custom = detectCustomGestures(result);
+      updateGestureUI(result.gestures, custom);
+      if (debugMode) updateDebugPanel(result);
+
+      requestAnimationFrame(detect);
+    }
+
+    // ── UI 업데이트: 가운데 라벨 + 구석 칩 ──
+    // 커스텀 제스처가 있으면 기본 제스처보다 우선 표시
+    function updateGestureUI(gesturesPerHand, custom) {
+      if (custom) {
+        centerLabel.textContent = custom.label;
+        centerLabel.classList.add("visible");
+      } else {
+        let found = null;
+        for (const gestures of gesturesPerHand) {
+          const top = gestures[0];
+          if (top && GESTURE_LABELS[top.categoryName]) { found = top; break; }
+        }
+        if (found) {
+          centerLabel.textContent = GESTURE_LABELS[found.categoryName];
+          centerLabel.classList.add("visible");
+        } else {
+          centerLabel.classList.remove("visible");
+        }
+      }
+
+      cornerInfo.innerHTML = "";
+      if (custom) {
+        const chip = document.createElement("div");
+        chip.className = "gesture-chip";
+        chip.innerHTML = `${custom.name} <span>커스텀</span>`;
+        cornerInfo.appendChild(chip);
+      } else {
+        for (const gestures of gesturesPerHand) {
+          const top = gestures[0];
+          if (!top || top.categoryName === "None") continue;
+          const pct = Math.round(top.score * 100);
+          const chip = document.createElement("div");
+          chip.className = "gesture-chip";
+          chip.innerHTML = `${top.categoryName} <span>${pct}%</span>`;
+          cornerInfo.appendChild(chip);
+        }
+      }
+    }
+
+    // ── 손 그리기 ──
+    function drawConnections(lm) {
+      ctx.strokeStyle = "#00e5ff";
+      ctx.lineWidth   = 2;
+      for (const [a, b] of CONNECTIONS) {
+        ctx.beginPath();
+        ctx.moveTo(lm[a].x * canvas.width, lm[a].y * canvas.height);
+        ctx.lineTo(lm[b].x * canvas.width, lm[b].y * canvas.height);
+        ctx.stroke();
+      }
+    }
+
+    function drawPoints(lm) {
+      ctx.fillStyle = "#ff4081";
+      for (const p of lm) {
+        ctx.beginPath();
+        ctx.arc(p.x * canvas.width, p.y * canvas.height, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // ── 디버그 모드 ──
+    let debugMode = false;
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "d" || e.key === "D") {
+        debugMode = !debugMode;
+        debugPanel.classList.toggle("visible", debugMode);
+      }
+    });
+
+    function fmt(v) { return v.toFixed(2); }
+
+    function valCell(val, thresh) {
+      const ok = val < thresh;
+      return `<span class="${ok ? "ok" : "fail"}">${fmt(val)}</span>`;
+    }
+
+    function tick(ok) {
+      return `<span class="${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"}</span>`;
+    }
+
+    function updateDebugPanel(result) {
+      let h = `<div style="color:#ffd740;margin-bottom:4px">🔍 DEBUG &nbsp;<small style="color:#555">D 키로 토글</small></div>`;
+
+      result.landmarks.forEach((lm, i) => {
+        const hs = handSize(lm);
+        const { values: v, detected } = detectSmallHeart(lm);
+        h += `<div class="dbg-section">Hand ${i + 1} &nbsp;<small>hs = ${fmt(hs)}</small></div>`;
+        h += `<div>thumb-index : ${valCell(v.thumbIndex, SH_CLOSE)} &lt; ${SH_CLOSE} ${tick(v.thumbIndex < SH_CLOSE)}</div>`;
+        h += `<div>middle curl : ${valCell(v.middleCurl, SH_CURL)} &lt; ${SH_CURL} ${tick(v.middleCurl < SH_CURL)}</div>`;
+        h += `<div>ring   curl : ${valCell(v.ringCurl,   SH_CURL)} &lt; ${SH_CURL} ${tick(v.ringCurl   < SH_CURL)}</div>`;
+        h += `<div>pinky  curl : ${valCell(v.pinkyCurl,  SH_CURL)} &lt; ${SH_CURL} ${tick(v.pinkyCurl  < SH_CURL)}</div>`;
+        h += `<div>→ 작은 하트 ${tick(detected)}</div>`;
+      });
+
+      const { values: hv, detected: hd } = detectHandHeart(result);
+      h += `<div class="dbg-section">손하트 (양손)</div>`;
+      if (hv) {
+        h += `<div>index dist : ${valCell(hv.indexDist, HH_INDEX)} &lt; ${HH_INDEX} ${tick(hv.indexDist < HH_INDEX)}</div>`;
+        h += `<div>thumb dist : ${valCell(hv.thumbDist, HH_THUMB)} &lt; ${HH_THUMB} ${tick(hv.thumbDist < HH_THUMB)}</div>`;
+      } else {
+        h += `<div style="color:#555">손이 2개 필요</div>`;
+      }
+      h += `<div>→ 손하트 ${tick(hd)}</div>`;
+
+      debugPanel.innerHTML = h;
+    }
+
+    init().catch((err) => {
+      status.textContent = "오류: " + err.message;
+      console.error(err);
+    });
+  </script>
+</body>
+</html>
