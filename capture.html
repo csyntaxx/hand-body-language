@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>손 카메라</title>
+  <style>
+    body {
+      margin: 0; background: #111;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100vh; color: #fff; font-family: sans-serif;
+    }
+    #status { margin-bottom: 10px; font-size: 14px; color: #aaa; }
+    .container { position: relative; }
+    video { display: none; }
+    canvas { border-radius: 8px; transform: scaleX(-1); display: block; }
+
+    /* 카운트다운 숫자 */
+    #center-label {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 160px; font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 60px rgba(255,255,255,0.4), 0 4px 24px rgba(0,0,0,0.9);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s;
+    }
+    #center-label.show { opacity: 1; }
+
+    /* 홀드 진행 바 */
+    #hold-track {
+      position: absolute; bottom: 14px; left: 50%;
+      transform: translateX(-50%);
+      width: 54%; height: 5px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 3px; overflow: hidden;
+    }
+    #hold-bar {
+      height: 100%; width: 0%;
+      background: #ffd740; border-radius: 3px;
+      transition: width 0.05s linear, background 0.2s;
+    }
+    #hold-bar.ready { background: #69f0ae; }
+
+    /* 화면 번쩍 */
+    #flash {
+      position: absolute; inset: 0;
+      background: #fff; border-radius: 8px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.55s ease;
+    }
+    #flash.on { opacity: 0.95; transition: none; }
+
+    /* 구석 칩 */
+    #corner-info {
+      position: absolute; top: 12px; left: 12px;
+      display: flex; flex-direction: column; gap: 4px;
+      pointer-events: none;
+    }
+    .chip {
+      background: rgba(0,0,0,0.60);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 6px; padding: 4px 10px;
+      font-size: 13px; color: #e0e0e0; white-space: nowrap;
+    }
+    .chip.lit { border-color: #ffd740; color: #ffd740; }
+
+    /* Polaroid 썸네일 */
+    #thumbnails {
+      position: absolute; bottom: 50px; right: 14px;
+      display: flex; flex-direction: column-reverse;
+      pointer-events: none;
+    }
+    .thumb-outer { margin-bottom: -24px; }
+    .thumb-wrap {
+      width: 92px;
+      background: #fff; padding: 4px 4px 20px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.65);
+      animation: pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    .thumb-wrap.portrait { width: 61px; }
+    .thumb-wrap img { width: 100%; display: block; }
+    @keyframes pop-in {
+      from { opacity: 0; transform: scale(0.1); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+
+    /* 디버그 패널 */
+    #debug-panel {
+      position: absolute; bottom: 32px; left: 12px;
+      background: rgba(0,0,0,0.83);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px; padding: 10px 14px;
+      font-size: 12px; font-family: monospace;
+      color: #ccc; line-height: 1.65;
+      pointer-events: none; display: none; min-width: 260px;
+    }
+    #debug-panel.visible { display: block; }
+    #debug-panel .ok   { color: #69f0ae; }
+    #debug-panel .fail { color: #ff5252; }
+    .dbg-sec {
+      color: #80d8ff; font-weight: bold;
+      margin-top: 6px; margin-bottom: 1px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    #key-hint {
+      position: absolute; bottom: 14px; right: 12px;
+      font-size: 11px; color: rgba(255,255,255,0.22);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="status">카메라 초기화 중...</div>
+  <div class="container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div id="center-label"></div>
+    <div id="hold-track"><div id="hold-bar"></div></div>
+    <div id="flash"></div>
+    <div id="corner-info"></div>
+    <div id="thumbnails"></div>
+    <div id="debug-panel"></div>
+    <div id="key-hint">D : 디버그</div>
+  </div>
+
+  <script type="module">
+    import {
+      HandLandmarker,
+      FilesetResolver,
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    // ── DOM ──
+    const video       = document.getElementById("video");
+    const canvas      = document.getElementById("canvas");
+    const ctx         = canvas.getContext("2d");
+    const statusEl    = document.getElementById("status");
+    const centerLabel = document.getElementById("center-label");
+    const holdBar     = document.getElementById("hold-bar");
+    const flashEl     = document.getElementById("flash");
+    const cornerInfo  = document.getElementById("corner-info");
+    const thumbnails  = document.getElementById("thumbnails");
+    const debugPanel  = document.getElementById("debug-panel");
+
+    // ── 유틸 ──
+    function dist2d(a, b) {
+      return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+    }
+    function handSize(lm) { return dist2d(lm[0], lm[9]); }
+
+    // ══════════════════════════════════════════
+    //  ㄴ자 판정
+    //  - 엄지(4)·검지(8) 벌어짐 (spread)
+    //  - 검지 끝이 손목에서 충분히 멀리 펴짐 (indexExt)
+    //  - 중지·약지·소지는 접힘 (curl)
+    //  - 엄지·검지 사이 각도 50–130° (ㄴ자 형태)
+    //  모든 거리는 handSize로 나눠 카메라 거리 무관
+    // ══════════════════════════════════════════
+    const SL_SPREAD    = 0.80;
+    const SL_INDEX_EXT = 1.50;
+    const SL_CURL      = 1.90;
+    const SL_ANG_MIN   = 50;
+    const SL_ANG_MAX   = 130;
+
+    function detectLShape(lm) {
+      const hs = handSize(lm);
+
+      // 엄지 방향벡터: MCP(2)→tip(4), 검지 방향벡터: MCP(5)→tip(8)
+      const tv  = { x: lm[4].x - lm[2].x, y: lm[4].y - lm[2].y };
+      const iv  = { x: lm[8].x - lm[5].x, y: lm[8].y - lm[5].y };
+      const dot = tv.x * iv.x + tv.y * iv.y;
+      const mag = (Math.sqrt(tv.x**2 + tv.y**2) * Math.sqrt(iv.x**2 + iv.y**2)) || 1e-9;
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot / mag))) * 180 / Math.PI;
+
+      const v = {
+        spread:     dist2d(lm[4], lm[8]) / hs,
+        indexExt:   dist2d(lm[8], lm[0]) / hs,
+        middleCurl: dist2d(lm[12], lm[0]) / hs,
+        ringCurl:   dist2d(lm[16], lm[0]) / hs,
+        pinkyCurl:  dist2d(lm[20], lm[0]) / hs,
+        angle,
+      };
+
+      const detected = (
+        v.spread     > SL_SPREAD    &&
+        v.indexExt   > SL_INDEX_EXT &&
+        v.middleCurl < SL_CURL      &&
+        v.ringCurl   < SL_CURL      &&
+        v.pinkyCurl  < SL_CURL      &&
+        v.angle      > SL_ANG_MIN   &&
+        v.angle      < SL_ANG_MAX
+      );
+
+      return { detected, values: v };
+    }
+
+    // 양손이 모두 ㄴ자 → 4개 끝점 반환
+    function detectBothLShapes(result) {
+      if (result.landmarks.length < 2) return null;
+      const s0 = detectLShape(result.landmarks[0]);
+      const s1 = detectLShape(result.landmarks[1]);
+      if (!s0.detected || !s1.detected) return null;
+      return {
+        pts: [
+          result.landmarks[0][4], // hand0 엄지 끝
+          result.landmarks[0][8], // hand0 검지 끝
+          result.landmarks[1][4], // hand1 엄지 끝
+          result.landmarks[1][8], // hand1 검지 끝
+        ],
+        shapes: [s0, s1],
+      };
+    }
+
+    // 4점을 시각적 TL→TR→BR→BL 순서로 정렬
+    // canvas에 scaleX(-1)이 적용되므로 visual_x = 1 - landmark.x
+    function orderCorners(pts) {
+      const v = pts.map(p => ({ orig: p, vx: 1 - p.x, vy: p.y }));
+      v.sort((a, b) => a.vx - b.vx);
+      const L = v.slice(0, 2).sort((a, b) => a.vy - b.vy);
+      const R = v.slice(2, 4).sort((a, b) => a.vy - b.vy);
+      return [L[0].orig, R[0].orig, R[1].orig, L[1].orig]; // TL TR BR BL
+    }
+
+    // ── 프레임 그리기 ──
+    function drawFrame(pts, { lineColor = "#ffd740", fillAlpha = 0.07, lw = 2.5 } = {}) {
+      const c  = orderCorners(pts);
+      const px = p => [p.x * canvas.width, p.y * canvas.height];
+
+      ctx.beginPath();
+      ctx.moveTo(...px(c[0]));
+      c.slice(1).forEach(p => ctx.lineTo(...px(p)));
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255,215,64,${fillAlpha})`;
+      ctx.fill();
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth   = lw;
+      ctx.stroke();
+
+      // 모서리 점
+      c.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(...px(p), 6, 0, Math.PI * 2);
+        ctx.fillStyle = lineColor;
+        ctx.fill();
+      });
+    }
+
+    // ── 셔터 소리 (Web Audio API) ──
+    function playShutter() {
+      try {
+        const ac  = new AudioContext();
+        // 짧은 노이즈 버스트 → 기계식 클릭 느낌
+        const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.07), ac.sampleRate);
+        const d   = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.5);
+        }
+        const src  = ac.createBufferSource();
+        const flt  = ac.createBiquadFilter();
+        const gain = ac.createGain();
+        src.buffer         = buf;
+        flt.type           = "bandpass";
+        flt.frequency.value = 3200;
+        flt.Q.value        = 0.6;
+        gain.gain.value    = 2.2;
+        src.connect(flt); flt.connect(gain); gain.connect(ac.destination);
+        src.start();
+      } catch (_) {}
+    }
+
+    // ── 엽서 비율 크롭 계산 ──
+    // 반환: { isLandscape, fw, fh, fcx, fcy, cx, cy, cw, ch }
+    // 모든 좌표/크기는 시각 픽셀 단위 (거울 반전 후 기준)
+    function computePostcardCrop(pts) {
+      const vPts = pts.map(p => ({
+        x: (1 - p.x) * canvas.width,
+        y: p.y        * canvas.height,
+      }));
+      const xs = vPts.map(p => p.x);
+      const ys = vPts.map(p => p.y);
+      const fxMin = Math.min(...xs), fxMax = Math.max(...xs);
+      const fyMin = Math.min(...ys), fyMax = Math.max(...ys);
+      const fw  = fxMax - fxMin;
+      const fh  = fyMax - fyMin;
+      const fcx = (fxMin + fxMax) / 2;
+      const fcy = (fyMin + fyMax) / 2;
+      const isLandscape = fw >= fh;
+
+      // 프레임 bbox를 완전히 포함하는 가장 작은 엽서 비율 크롭
+      let cw, ch;
+      if (isLandscape) {
+        // 3:2 — cw >= fw AND ch >= fh
+        cw = Math.max(fw, fh * 1.5);
+        ch = cw / 1.5;
+      } else {
+        // 2:3 — ch >= fh AND cw >= fw
+        ch = Math.max(fh, fw * 1.5);
+        cw = ch / 1.5;
+      }
+
+      // 크롭이 영상보다 크면 비율 유지하며 축소 (가능한 가장 큰 영역)
+      if (cw > canvas.width || ch > canvas.height) {
+        const scale = Math.min(canvas.width / cw, canvas.height / ch);
+        cw *= scale;
+        ch *= scale;
+      }
+
+      // 중심 기준으로 위치 → 영상 밖으로 나가면 안쪽으로 밀기
+      let cx = fcx - cw / 2;
+      let cy = fcy - ch / 2;
+      cx = Math.max(0, cx);
+      cy = Math.max(0, cy);
+      if (cx + cw > canvas.width)  cx = canvas.width  - cw;
+      if (cy + ch > canvas.height) cy = canvas.height - ch;
+      cx = Math.max(0, cx);
+      cy = Math.max(0, cy);
+
+      return { isLandscape, fw, fh, fcx, fcy, cx, cy, cw, ch };
+    }
+
+    // ── 사진 캡처 ──
+    // 반환: { dataUrl, cropInfo } 또는 null
+    function capturePhoto(pts) {
+      const ci = computePostcardCrop(pts);
+      if (ci.cw < 10 || ci.ch < 10) return null;
+
+      const outW = ci.isLandscape ? 1500 : 1000;
+      const outH = ci.isLandscape ? 1000 : 1500;
+
+      // 거울 반전된 깨끗한 비디오 프레임 (오버레이 없음)
+      const off  = document.createElement("canvas");
+      off.width  = canvas.width;
+      off.height = canvas.height;
+      const oc   = off.getContext("2d");
+      oc.translate(canvas.width, 0);
+      oc.scale(-1, 1);
+      oc.drawImage(video, 0, 0);
+
+      // 엽서 비율 크롭 → 출력 해상도로 스케일
+      const out  = document.createElement("canvas");
+      out.width  = outW;
+      out.height = outH;
+      out.getContext("2d").drawImage(off, ci.cx, ci.cy, ci.cw, ci.ch, 0, 0, outW, outH);
+
+      return { dataUrl: out.toDataURL("image/jpeg", 0.92), cropInfo: ci };
+    }
+
+    // ── 썸네일 추가 (최대 5장) ──
+    const MAX_THUMBS = 5;
+
+    function addThumbnail(dataUrl, isLandscape) {
+      if (thumbnails.children.length >= MAX_THUMBS) {
+        thumbnails.removeChild(thumbnails.lastChild);
+      }
+      const rot   = (Math.random() * 14 - 7).toFixed(1);
+      const outer = document.createElement("div");
+      outer.className       = "thumb-outer";
+      outer.style.transform = `rotate(${rot}deg)`;
+      const wrap  = document.createElement("div");
+      wrap.className = "thumb-wrap" + (isLandscape ? "" : " portrait");
+      const img   = document.createElement("img");
+      img.src = dataUrl;
+      wrap.appendChild(img);
+      outer.appendChild(wrap);
+      thumbnails.prepend(outer);
+    }
+
+    // ══════════════════════════════════════════
+    //  State Machine
+    //  IDLE → HOLDING(0.8s) → COUNTDOWN(3-2-1-0) → FLASH → IDLE
+    //  카운트다운은 손을 내려도 계속 진행
+    // ══════════════════════════════════════════
+    const S = { IDLE: "idle", HOLDING: "holding", COUNTDOWN: "countdown", FLASH: "flash" };
+    let appState  = S.IDLE;
+    let holdStart = null;
+    let countStart = null;
+    let flashStart = null;
+    let snapPts   = null; // 카운트다운 시작 시점의 프레임 좌표 고정
+
+    const HOLD_MS   = 800;
+    const FLASH_MS  = 600;
+    const COUNT_FROM = 3;        // 3초 카운트다운
+    const ZERO_LINGER = 300;     // 0 보여주는 시간(ms) → 그 후 촬영
+
+    function stateTick(detected, pts) {
+      const now = performance.now();
+
+      if (appState === S.IDLE) {
+        if (detected) { appState = S.HOLDING; holdStart = now; }
+
+      } else if (appState === S.HOLDING) {
+        if (!detected) {
+          appState = S.IDLE; holdStart = null;
+        } else if (now - holdStart >= HOLD_MS) {
+          appState = S.COUNTDOWN; countStart = now; snapPts = pts;
+        }
+
+      } else if (appState === S.COUNTDOWN) {
+        // 손을 내려도 계속 진행 — detected 무시
+        if (now - countStart >= COUNT_FROM * 1000 + ZERO_LINGER) {
+          appState = S.FLASH; flashStart = now;
+          triggerCapture();
+        }
+
+      } else if (appState === S.FLASH) {
+        if (now - flashStart >= FLASH_MS) {
+          appState = S.IDLE;
+          holdStart = countStart = flashStart = null;
+          snapPts   = null;
+        }
+      }
+    }
+
+    function triggerCapture() {
+      playShutter();
+      flashEl.classList.add("on");
+      setTimeout(() => flashEl.classList.remove("on"), 40);
+      if (snapPts) {
+        const result = capturePhoto(snapPts);
+        if (result) addThumbnail(result.dataUrl, result.cropInfo.isLandscape);
+      }
+    }
+
+    // ── UI 갱신 ──
+    function updateUI(detected, pts) {
+      const now = performance.now();
+
+      // 프레임 선: 현재 감지된 pts 우선, 없으면 snapPts 사용
+      const drawPts = pts ?? snapPts;
+      if (drawPts && appState !== S.FLASH) {
+        const lit = appState === S.HOLDING || appState === S.COUNTDOWN;
+        drawFrame(drawPts, {
+          lineColor: lit ? "#ffd740" : "rgba(255,215,64,0.55)",
+          fillAlpha: lit ? 0.11 : 0.04,
+          lw:        lit ? 3.0  : 1.5,
+        });
+
+        // 디버그 모드: 잘라낼 엽서 비율 영역을 파란 점선으로 표시
+        if (debugMode) {
+          const ci = computePostcardCrop(drawPts);
+          // 시각 좌표 → 캔버스(원본) 좌표 변환: canvas_x = width - (cx + cw)
+          const rx = canvas.width - (ci.cx + ci.cw);
+          ctx.save();
+          ctx.strokeStyle = "rgba(0,229,255,0.85)";
+          ctx.lineWidth   = 1.8;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(rx, ci.cy, ci.cw, ci.ch);
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+
+      // 홀드 바
+      if (appState === S.HOLDING) {
+        holdBar.style.width = `${Math.min((now - holdStart) / HOLD_MS, 1) * 100}%`;
+        holdBar.className   = "";
+      } else if (appState === S.COUNTDOWN || appState === S.FLASH) {
+        holdBar.style.width = "100%";
+        holdBar.className   = "ready";
+      } else {
+        holdBar.style.width = "0%";
+        holdBar.className   = "";
+      }
+
+      // 카운트다운 숫자
+      if (appState === S.COUNTDOWN) {
+        const elapsed   = now - countStart;
+        const remaining = Math.max(0, COUNT_FROM - Math.floor(elapsed / 1000));
+        centerLabel.textContent = remaining;
+        centerLabel.classList.add("show");
+      } else {
+        centerLabel.classList.remove("show");
+      }
+
+      // 구석 칩
+      cornerInfo.innerHTML = "";
+      const msgMap = {
+        [S.IDLE]:      detected ? ["프레임 감지됨", false] : null,
+        [S.HOLDING]:   ["유지 중...", false],
+        [S.COUNTDOWN]: ["촬영 준비!", true],
+        [S.FLASH]:     ["찰칵!", true],
+      };
+      const entry = msgMap[appState];
+      if (entry) {
+        const chip = document.createElement("div");
+        chip.className = "chip" + (entry[1] ? " lit" : "");
+        chip.textContent = entry[0];
+        cornerInfo.appendChild(chip);
+      }
+    }
+
+    // ── 디버그 패널 ──
+    let debugMode = false;
+    document.addEventListener("keydown", e => {
+      if (e.key === "d" || e.key === "D") {
+        debugMode = !debugMode;
+        debugPanel.classList.toggle("visible", debugMode);
+        if (!debugMode) debugPanel.innerHTML = "";
+      }
+    });
+
+    function fmt(v) { return typeof v === "number" ? v.toFixed(2) : "?"; }
+    function vc(val, thresh, below) {
+      const ok = below ? val < thresh : val > thresh;
+      return `<span class="${ok ? "ok" : "fail"}">${fmt(val)}</span> ${below ? "&lt;" : "&gt;"} ${thresh} <span class="${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"}</span>`;
+    }
+    function tk(ok) { return `<span class="${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"}</span>`; }
+
+    function updateDebug(result, currentPts) {
+      let h = `<div style="color:#ffd740;margin-bottom:4px">🔍 DEBUG &nbsp;<small style="color:#555">D 키로 토글</small></div>`;
+      h += `<div>상태: <span style="color:#80d8ff">${appState}</span></div>`;
+      h += `<div>감지된 손: ${result.landmarks.length}개</div>`;
+
+      if (result.landmarks.length === 0) {
+        h += `<div style="color:#555">손 미감지</div>`;
+      } else {
+        result.landmarks.forEach((lm, i) => {
+          const hs = handSize(lm);
+          const { values: v, detected } = detectLShape(lm);
+          h += `<div class="dbg-sec">Hand ${i + 1} &nbsp;hs=${fmt(hs)}</div>`;
+          h += `<div>spread:    ${vc(v.spread,     SL_SPREAD,    false)}</div>`;
+          h += `<div>indexExt:  ${vc(v.indexExt,   SL_INDEX_EXT, false)}</div>`;
+          h += `<div>midCurl:   ${vc(v.middleCurl, SL_CURL,      true)}</div>`;
+          h += `<div>ringCurl:  ${vc(v.ringCurl,   SL_CURL,      true)}</div>`;
+          h += `<div>pinkyCurl: ${vc(v.pinkyCurl,  SL_CURL,      true)}</div>`;
+          h += `<div>angle: <span>${fmt(v.angle)}°</span> in ${SL_ANG_MIN}–${SL_ANG_MAX} ${tk(v.angle > SL_ANG_MIN && v.angle < SL_ANG_MAX)}</div>`;
+          h += `<div>→ ㄴ자 ${tk(detected)}</div>`;
+        });
+      }
+
+      h += `<div class="dbg-sec">양손 프레임</div>`;
+      const both = result.landmarks.length >= 2
+        ? detectLShape(result.landmarks[0]).detected && detectLShape(result.landmarks[1]).detected
+        : false;
+      h += `<div>양손 ㄴ자 동시: ${tk(both)}</div>`;
+
+      // 크롭 영역 정보
+      // 카운트다운·촬영 중엔 확정된 snapPts 기준, 평소엔 현재 pts 기준
+      const debugPts = (appState === S.COUNTDOWN || appState === S.FLASH) ? snapPts : currentPts;
+      if (debugPts) {
+        const ci = computePostcardCrop(debugPts);
+        h += `<div class="dbg-sec">크롭 영역 <span style="color:#00e5ff">─ ─</span></div>`;
+        h += `<div>방향: <span style="color:#ffd740">${ci.isLandscape ? "가로 (3:2)" : "세로 (2:3)"}</span></div>`;
+        h += `<div>출력: <span style="color:#ffd740">${ci.isLandscape ? "1500 × 1000" : "1000 × 1500"}</span></div>`;
+        h += `<div>프레임: ${Math.round(ci.fw)} × ${Math.round(ci.fh)} px</div>`;
+        h += `<div>중심: (${Math.round(ci.fcx)}, ${Math.round(ci.fcy)})</div>`;
+        h += `<div>크롭: x=${Math.round(ci.cx)} y=${Math.round(ci.cy)}</div>`;
+        h += `<div>      ${Math.round(ci.cw)} × ${Math.round(ci.ch)} px</div>`;
+      } else {
+        h += `<div class="dbg-sec">크롭 영역</div>`;
+        h += `<div style="color:#555">프레임 미감지</div>`;
+      }
+
+      debugPanel.innerHTML = h;
+    }
+
+    // ── 초기화 ──
+    let handLandmarker;
+
+    async function init() {
+      statusEl.textContent = "모델 로딩 중...";
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numHands: 2,
+      });
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      video.srcObject = stream;
+      video.addEventListener("loadeddata", () => {
+        canvas.width  = video.videoWidth;
+        canvas.height = video.videoHeight;
+        statusEl.textContent = "양손으로 ㄴ 자를 만들어 프레임을 잡아주세요";
+        requestAnimationFrame(detect);
+      });
+    }
+
+    // ── 메인 루프 ──
+    function detect() {
+      const result    = handLandmarker.detectForVideo(video, performance.now());
+      const lshape    = detectBothLShapes(result);
+      const detected  = lshape !== null;
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      stateTick(detected, lshape?.pts ?? null);
+      updateUI(detected, lshape?.pts ?? null);
+      if (debugMode) updateDebug(result, lshape?.pts ?? null);
+
+      requestAnimationFrame(detect);
+    }
+
+    init().catch(err => {
+      statusEl.textContent = "오류: " + err.message;
+      console.error(err);
+    });
+  </script>
+</body>
+</html>
