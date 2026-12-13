@@ -127,6 +127,7 @@
       GestureRecognizer,
       FilesetResolver,
     } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+    import { createComposer } from "./translate.js";
 
     const video       = document.getElementById("video");
     const canvas      = document.getElementById("canvas");
@@ -221,6 +222,7 @@
 
     // ── MediaPipe 초기화 ──
     let gestureRecognizer;
+    let composer;
 
     async function init() {
       const vision = await FilesetResolver.forVisionTasks(
@@ -241,6 +243,7 @@
       video.addEventListener("loadeddata", () => {
         canvas.width  = video.videoWidth;
         canvas.height = video.videoHeight;
+        composer = createComposer(document.querySelector('.container'));
         status.textContent = "손을 카메라에 보여주세요";
         requestAnimationFrame(detect);
       });
@@ -260,6 +263,12 @@
       const custom = detectCustomGestures(result);
       updateGestureUI(result.gestures, custom);
       if (debugMode) updateDebugPanel(result);
+
+      // 편지 작성 모듈 업데이트 (인식 코드 무변경)
+      const rawGesture = custom?.name
+        ?? result.gestures[0]?.[0]?.categoryName
+        ?? null;
+      composer?.update(rawGesture);
 
       requestAnimationFrame(detect);
     }
