@@ -108,6 +108,24 @@
       color: rgba(255, 255, 255, 0.22);
       pointer-events: none;
     }
+
+    /* ── 편지 레이아웃: 편지가 가운데, 웹캠은 왼쪽 아래 작게 ── */
+    body { display: block; height: 100vh; overflow: hidden; background: #1a1816; }
+    #status {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      margin: 0; font-size: 13px; color: #aaa; z-index: 30;
+    }
+    .container { width: 100vw; height: 100vh; }
+    canvas {
+      position: absolute; left: 20px; bottom: 20px;
+      width: 300px; height: auto;
+      border-radius: 10px; border: 2px solid rgba(255,255,255,0.25);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.5); z-index: 12;
+    }
+    #center-label { display: none; }
+    #corner-info { top: auto; left: 336px; bottom: 20px; z-index: 12; }
+    #debug-panel { top: 40px; left: 12px; bottom: auto; z-index: 40; }
+    #key-hint { top: 12px; bottom: auto; z-index: 12; }
   </style>
 </head>
 <body>
@@ -118,7 +136,7 @@
     <div id="center-label"></div>
     <div id="corner-info"></div>
     <div id="debug-panel"></div>
-    <div id="key-hint">D : 디버그</div>
+    <div id="key-hint">1~5 : 손짓 테스트 · R : 초기화 · Enter : 완성 · D : 디버그</div>
   </div>
 
   <!-- MediaPipe Tasks Vision CDN -->
@@ -127,7 +145,8 @@
       GestureRecognizer,
       FilesetResolver,
     } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
-    import { createComposer } from "./translate.js";
+    import { createLetterUI } from "./gestures.js";
+    // import { createComposer } from "./translate.js";
 
     const video       = document.getElementById("video");
     const canvas      = document.getElementById("canvas");
@@ -156,8 +175,9 @@
 
     // ── 커스텀 제스처 임계값 ──
     // 모든 거리는 handSize(손목→중지MCP)로 나눈 정규화 값
-    const SH_CLOSE = 0.30; // 작은 하트: 엄지-검지 끝 거리
-    const SH_CURL  = 1.90; // 작은 하트: 중지·약지·소지 접힘 (tip-wrist / hs)
+    const OK_CLOSE      = 0.35; // 동그라미(👌): 엄지-검지 끝 거리
+    const OK_OPEN_MID   = 1.55; // 동그라미: 중지·약지 펴짐 (tip-wrist / hs 가 이보다 커야 함)
+    const OK_OPEN_PINKY = 1.40; // 동그라미: 새끼 펴짐
     const HH_INDEX = 0.45; // 손하트: 양손 검지 끝 거리 / 평균 손 크기
     const HH_THUMB = 0.60; // 손하트: 양손 엄지 끝 거리 / 평균 손 크기
 
@@ -169,21 +189,21 @@
       return dist2d(lm[0], lm[9]); // 손목(0) → 중지 MCP(9)
     }
 
-    // ── 커스텀 제스처: 작은 하트 (한 손) ──
-    // 엄지(4)·검지(8) 끝이 가까움 + 중지·약지·소지 접힘
-    function detectSmallHeart(lm) {
+    // ── 커스텀 제스처: 동그라미 👌 (한 손) ──
+    // 엄지(4)·검지(8) 끝이 붙어 동그라미 + 중지·약지·새끼는 펴짐 → 편지 완성
+    function detectOkCircle(lm) {
       const hs = handSize(lm);
       const v = {
         thumbIndex: dist2d(lm[4], lm[8]) / hs,
-        middleCurl: dist2d(lm[12], lm[0]) / hs,
-        ringCurl:   dist2d(lm[16], lm[0]) / hs,
-        pinkyCurl:  dist2d(lm[20], lm[0]) / hs,
+        middleOpen: dist2d(lm[12], lm[0]) / hs,
+        ringOpen:   dist2d(lm[16], lm[0]) / hs,
+        pinkyOpen:  dist2d(lm[20], lm[0]) / hs,
       };
       const detected = (
-        v.thumbIndex < SH_CLOSE &&
-        v.middleCurl < SH_CURL  &&
-        v.ringCurl   < SH_CURL  &&
-        v.pinkyCurl  < SH_CURL
+        v.thumbIndex < OK_CLOSE &&
+        v.middleOpen > OK_OPEN_MID &&
+        v.ringOpen   > OK_OPEN_MID &&
+        v.pinkyOpen  > OK_OPEN_PINKY
       );
       return { detected, values: v };
     }
@@ -211,10 +231,9 @@
       const hh = detectHandHeart(result);
       if (hh.detected) return { name: "손하트", label: "손하트" };
 
-      // 작은 하트(한 손)
+      // 동그라미 👌 (한 손)
       for (const lm of result.landmarks) {
-        const sh = detectSmallHeart(lm);
-        if (sh.detected) return { name: "작은 하트", label: "작은 하트" };
+        if (detectOkCircle(lm).detected) return { name: "동그라미", label: "동그라미" };
       }
 
       return null;
@@ -222,7 +241,7 @@
 
     // ── MediaPipe 초기화 ──
     let gestureRecognizer;
-    let composer;
+    let ui;
 
     async function init() {
       const vision = await FilesetResolver.forVisionTasks(
@@ -243,10 +262,29 @@
       video.addEventListener("loadeddata", () => {
         canvas.width  = video.videoWidth;
         canvas.height = video.videoHeight;
-        composer = createComposer(document.querySelector('.container'));
+        ui = createLetterUI(document.querySelector('.container'));
         status.textContent = "손을 카메라에 보여주세요";
         requestAnimationFrame(detect);
       });
+    }
+
+    // ── 편지에 넘길 제스처 고르기 ──
+    // · 손이 두 개여도 'None'이 아닌 첫 제스처를 사용
+    // · 주먹(✊)은 확신도가 낮거나 손이 화면 아래쪽(내려놓은 손)이면 무시
+    const FIST_MIN_SCORE = 0.85;
+    const FIST_MAX_Y     = 0.70; // 손목 y(0=위, 1=아래)가 이보다 크면 무시
+    function pickRawGesture(result, custom) {
+      if (custom) return custom.name;
+      for (let i = 0; i < result.gestures.length; i++) {
+        const top = result.gestures[i]?.[0];
+        if (!top || top.categoryName === "None") continue;
+        if (top.categoryName === "Closed_Fist") {
+          const wristY = result.landmarks[i]?.[0]?.y ?? 1;
+          if (top.score < FIST_MIN_SCORE || wristY > FIST_MAX_Y) continue;
+        }
+        return top.categoryName;
+      }
+      return null;
     }
 
     // ── 매 프레임 처리 ──
@@ -265,10 +303,8 @@
       if (debugMode) updateDebugPanel(result);
 
       // 편지 작성 모듈 업데이트 (인식 코드 무변경)
-      const rawGesture = custom?.name
-        ?? result.gestures[0]?.[0]?.categoryName
-        ?? null;
-      composer?.update(rawGesture);
+      const rawGesture = pickRawGesture(result, custom);
+      ui?.onGesture(rawGesture);
 
       requestAnimationFrame(detect);
     }
@@ -358,13 +394,13 @@
 
       result.landmarks.forEach((lm, i) => {
         const hs = handSize(lm);
-        const { values: v, detected } = detectSmallHeart(lm);
+        const { values: v, detected } = detectOkCircle(lm);
         h += `<div class="dbg-section">Hand ${i + 1} &nbsp;<small>hs = ${fmt(hs)}</small></div>`;
-        h += `<div>thumb-index : ${valCell(v.thumbIndex, SH_CLOSE)} &lt; ${SH_CLOSE} ${tick(v.thumbIndex < SH_CLOSE)}</div>`;
-        h += `<div>middle curl : ${valCell(v.middleCurl, SH_CURL)} &lt; ${SH_CURL} ${tick(v.middleCurl < SH_CURL)}</div>`;
-        h += `<div>ring   curl : ${valCell(v.ringCurl,   SH_CURL)} &lt; ${SH_CURL} ${tick(v.ringCurl   < SH_CURL)}</div>`;
-        h += `<div>pinky  curl : ${valCell(v.pinkyCurl,  SH_CURL)} &lt; ${SH_CURL} ${tick(v.pinkyCurl  < SH_CURL)}</div>`;
-        h += `<div>→ 작은 하트 ${tick(detected)}</div>`;
+        h += `<div>thumb-index : ${fmt(v.thumbIndex)} &lt; ${OK_CLOSE} ${tick(v.thumbIndex < OK_CLOSE)}</div>`;
+        h += `<div>middle open : ${fmt(v.middleOpen)} &gt; ${OK_OPEN_MID} ${tick(v.middleOpen > OK_OPEN_MID)}</div>`;
+        h += `<div>ring   open : ${fmt(v.ringOpen)} &gt; ${OK_OPEN_MID} ${tick(v.ringOpen > OK_OPEN_MID)}</div>`;
+        h += `<div>pinky  open : ${fmt(v.pinkyOpen)} &gt; ${OK_OPEN_PINKY} ${tick(v.pinkyOpen > OK_OPEN_PINKY)}</div>`;
+        h += `<div>→ 동그라미 👌 ${tick(detected)}</div>`;
       });
 
       const { values: hv, detected: hd } = detectHandHeart(result);
