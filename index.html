@@ -10,24 +10,30 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
-html,body{width:100%;height:100%;background:#fff;overflow:hidden;font-weight:400;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;}
+html{height:100%;}
+body{
+  min-height:100dvh;display:flex;flex-direction:column;align-items:center;
+  background:#fff;overflow:hidden;
+  font-weight:400;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+}
 
-/* ── 탑바 ── */
+/* ── 헤더 ── */
 #topbar{
-  position:fixed;top:0;left:0;right:0;z-index:100;
+  width:100%;flex-shrink:0;
   display:flex;align-items:center;justify-content:center;
-  padding-top:50px;
-  background:#fff;
+  flex-wrap:wrap;
+  padding:50px 24px 16px;
+  background:#fff;position:relative;z-index:100;
 }
 
 /* ── 탭 ── */
 .tab-group{display:flex;align-items:center;}
 .tab{
   display:flex;align-items:center;justify-content:center;
-  width:100px;height:44px;padding:10px;
+  min-width:clamp(72px,7vw,100px);height:44px;padding:10px;
   background:none;border:none;cursor:pointer;
-  font-size:20px;letter-spacing:-0.06em;
-  color:#999;transition:color .18s;
+  font-size:clamp(16px,1.4vw,20px);letter-spacing:-0.06em;
+  color:#999;transition:color .18s;touch-action:manipulation;
 }
 .tab.active{color:#1a1a1a;}
 .tab[data-lang="ja"]{font-family:'Noto Sans JP',sans-serif;font-weight:400;}
@@ -38,26 +44,52 @@ html,body{width:100%;height:100%;background:#fff;overflow:hidden;font-weight:400
 /* ── 편지쓰기 버튼 ── */
 #write-btn{
   display:flex;align-items:center;justify-content:center;
-  height:52px;min-width:140px;padding:0 24px;margin-left:20px;
+  height:clamp(40px,5vh,52px);min-width:clamp(120px,10vw,140px);
+  padding:0 clamp(16px,2vw,24px);margin-left:clamp(8px,1.5vw,20px);
   background:#161413;color:#fff;border:none;border-radius:999px;
-  font-family:'Noto Sans JP',sans-serif;font-size:18px;font-weight:400;letter-spacing:-0.06em;
-  cursor:pointer;white-space:nowrap;
-  transition:opacity .15s;
+  font-family:'Noto Sans JP',sans-serif;
+  font-size:clamp(14px,1.25vw,18px);font-weight:400;letter-spacing:-0.06em;
+  cursor:pointer;white-space:nowrap;transition:opacity .15s;touch-action:manipulation;
 }
 #write-btn:hover{opacity:.85;}
 
+/* ── 메인 (봉투 영역) ── */
+#main-area{
+  flex:1;width:100%;
+  position:relative;overflow:hidden;min-height:0;
+}
+
+/* ── 푸터 ── */
+#footer-area{
+  flex-shrink:0;width:100%;
+  padding:clamp(8px,2vmin,20px) 24px clamp(12px,3vmin,28px);
+  display:flex;justify-content:center;
+}
+
 /* ── 하단 힌트 ── */
 #sub-text{
-  position:fixed;left:50%;transform:translateX(-50%);
-  top:678px;z-index:2;
-  font-size:20px;color:#808080;
+  font-size:clamp(13px,1.4vw,20px);color:#808080;
   text-align:center;letter-spacing:-0.03em;
-  white-space:nowrap;pointer-events:none;
-font-family:'Noto Sans JP',sans-serif;
+  white-space:normal;overflow-wrap:break-word;pointer-events:none;
+  width:min(100%,600px);
+}
+
+/* ── 모바일 (≤599px): 버튼 두 번째 줄 ── */
+@media(max-width:599px){
+  #topbar{padding-top:clamp(24px,6vmin,50px);padding-bottom:12px;}
+  .tab-group{width:100%;justify-content:center;}
+  #write-btn{margin-left:0;margin-top:8px;min-width:140px;}
+  #sub-text{white-space:normal;}
+}
+
+/* ── 가로 모드 (높이 ≤500px) ── */
+@media(max-height:500px){
+  #topbar{padding-top:10px;padding-bottom:6px;flex-wrap:nowrap;}
+  #footer-area{padding-top:4px;padding-bottom:8px;}
 }
 
 /* ── 봉투 스테이지 (envelope_clear.html) ── */
-#stage{position:fixed;width:900px;height:1100px;}
+#stage{position:absolute;width:900px;height:1100px;}
 #cam,#env,.layer{position:absolute;}
 #cam{inset:0;transform-origin:450px 520px;}
 #env{left:190px;top:520px;width:520px;height:360px;cursor:pointer;touch-action:manipulation;filter:drop-shadow(0 12px 22px rgba(40,45,55,.07));}
@@ -91,6 +123,7 @@ font-family:'Noto Sans JP',sans-serif;
   <button id="write-btn">手紙を書く</button>
 </div>
 
+<main id="main-area">
 <!-- 봉투 스테이지 -->
 <div id="stage"><div id="cam">
   <div id="env">
@@ -107,9 +140,12 @@ font-family:'Noto Sans JP',sans-serif;
     <div id="card"><img id="art" alt="엽서" /></div>
   </div>
 </div></div>
+</main>
 
 <!-- 하단 안내 문구 -->
+<footer id="footer-area">
 <p id="sub-text" data-lang="ja">封筒を押して、誰かが残した手紙を読んでみましょう。</p>
+</footer>
 
 <script>
 /* ===== 번역 ===== */
@@ -241,17 +277,25 @@ async function sendToEnvelope(src){
 /* 클릭/터치: 열기↔닫기 (애니메이션 중 무시) */
 env.onclick=()=>{ if(!done) play(t>.5?0:1); };
 
-/* 스케일·위치 조정 */
-function fit(){
-  const sc = 0.6;
-  const stL = window.innerWidth/2 - 450*sc;  // env 가로 중앙 정렬
-  const stT = 2;                               // 상단 여백 (Figma: 열린 상태 엽서 top ~124px)
+/* 스케일·위치 조정 (ResizeObserver) */
+// 열린 상태 콘텐츠 경계 (stage 좌표): X 190~710, Y 204~990
+const CONTENT = { w:520, h:786, cx:450, cy:597 };
+const mainArea = document.getElementById('main-area');
+
+function fitStage(wW, wH) {
+  const PAD = 32;
+  const sc = Math.min((wW - PAD) / CONTENT.w, (wH - PAD) / CONTENT.h);
   stage.style.transformOrigin = '0 0';
   stage.style.transform = `scale(${sc})`;
-  stage.style.left = stL + 'px';
-  stage.style.top  = stT + 'px';
+  stage.style.left = (wW / 2 - CONTENT.cx * sc) + 'px';
+  stage.style.top  = (wH / 2 - CONTENT.cy * sc) + 'px';
 }
-addEventListener('resize', fit); fit();
+
+const ro = new ResizeObserver(entries => {
+  const r = entries[0].contentRect;
+  fitStage(r.width, r.height);
+});
+ro.observe(mainArea);
 
 /* 엽서 로드 */
 setLang('ja');
