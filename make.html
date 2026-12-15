@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ことばの前に</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500&family=Noto+Sans+JP:wght@300;400;500&family=Noto+Sans+SC:wght@300;400;500&family=Gaegu:wght@400;700&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/KyoboHandwriting2025@1.0.0/KyoboHandwriting2025.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/KAWAIITEGAKIMOJI@1.0.0/KAWAIITEGAKIMOJI.css">
+<style>
+@font-face{font-family:"KTEGAKI";src:url("./fonts/KTEGAKI.ttf") format("truetype");font-display:swap}
+@font-face{font-family:"KyoboHandwriting2025";src:url("./fonts/KyoboHandwriting2025.otf") format("opentype");font-display:swap}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#1A1A1A;--sub:#999;--line:#e8e4dc}
+html,body{height:100%}
+body{background:#fff;color:var(--ink);font-family:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo',sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+body.l-ja{font-family:'Noto Sans JP','Hiragino Sans',sans-serif}
+body.l-zh{font-family:'Noto Sans SC','PingFang SC',sans-serif}
+body.l-en{font-family:Poppins,'Pretendard Variable',sans-serif}
+.hand{font-family:"KTEGAKI","Gaegu","Ma Shan Zheng",cursive}
+body.l-zh .hand{font-family:"ZCOOL KuaiLe","Noto Sans SC",sans-serif;-webkit-text-stroke:.045em #fff}  /* 간체자 + 획을 깎아 얇게 (흰 배경 위) */  /* 일본어 폰트엔 없는 간체자 → 중국어 폰트 */
+
+#back{position:fixed;top:12px;left:16px;color:#999;text-decoration:none;font-size:22px;padding:8px;z-index:50}
+
+/* ── 화면 전환 ── */
+.scr{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:32px;padding:72px 24px 48px;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;text-align:center}
+.scr.on{opacity:1;visibility:visible}
+h1{font-size:clamp(22px,3.2vw,34px);font-weight:500;letter-spacing:-.02em;line-height:1.5}
+.sub{font-size:clamp(14px,1.5vw,18px);color:var(--sub);line-height:1.7;max-width:640px}
+.btn{font:inherit;font-size:17px;font-weight:500;padding:14px 40px;border-radius:99px;border:1px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer;transition:background .2s,color .2s,opacity .2s;touch-action:manipulation}
+.btn:hover{background:var(--ink);color:#fff}
+.btn.fill{background:var(--ink);color:#fff}
+.btn.fill:hover{opacity:.85}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#s-letter{display:grid;grid-template-rows:1fr auto 1fr;justify-items:center;gap:0;padding-top:48px}   /* 편지 문장이 화면 세로 가운데 */
+#s-letter .tabs{align-self:end;margin-bottom:clamp(16px,4vh,40px)}
+#s-letter .row{align-self:start;margin-top:clamp(28px,7vh,64px)}
+
+/* ── 제스처 카드 ── */
+.gv{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+.gv img{width:100%;height:100%;object-fit:contain}
+.gv span{font-size:inherit;line-height:1}
+.gcards{display:flex;gap:clamp(10px,2vw,24px);flex-wrap:wrap;justify-content:center;max-width:1000px}
+.gcard{width:clamp(120px,15vw,168px);display:flex;flex-direction:column;align-items:center;gap:10px}
+.gcard .pic{width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:20px;font-size:clamp(46px,6vw,70px);background:#fcfbf8;overflow:hidden;padding:10px}
+.gcard b{font-weight:500;font-size:clamp(14px,1.4vw,17px)}
+.gcard.hit .pic{border-color:var(--ink);background:#f4efe4}
+
+/* ── 안내 / 카운트다운 ── */
+.notice p{font-size:clamp(20px,2.6vw,30px);line-height:1.8;opacity:0;transform:translateY(8px);animation:rise .8s forwards}
+.notice p:nth-child(2){animation-delay:.9s}.notice p:nth-child(3){animation-delay:1.8s;color:var(--sub);font-size:clamp(15px,1.7vw,20px)}
+@keyframes rise{to{opacity:1;transform:none}}
+#count{font-size:clamp(120px,24vw,260px);font-weight:300;line-height:1}
+#count.tick{animation:tick 1s ease-out}
+@keyframes tick{0%{opacity:0;transform:scale(1.5)}25%{opacity:1}100%{opacity:0;transform:scale(.8)}}
+
+/* ── 촬영(제스처 입력) ── */
+.slots{display:flex;gap:clamp(12px,3vw,40px);justify-content:center;align-items:flex-start}
+.slot{width:clamp(96px,20vw,220px);display:flex;flex-direction:column;align-items:center;gap:12px}
+.slot .box{width:100%;aspect-ratio:1;border:1.5px dashed #cfc8b8;border-radius:24px;display:flex;align-items:center;justify-content:center;font-size:clamp(40px,8vw,96px);color:#cfc8b8;transition:border .3s,background .3s}
+.slot .box{position:relative;overflow:hidden;flex:none;height:auto;aspect-ratio:1/1;min-height:0}
+.slot .box .gv{position:absolute;inset:0;padding:12px;opacity:0;transform:scale(.6)}
+.slot .num{font-size:20px}
+.slot .nm{font-size:14px;min-height:20px;color:var(--sub)}
+.slot.full .box{border:1.5px solid var(--ink);background:#f7f2e8;color:var(--ink)}
+.slot.full .box .gv{animation:pop .5s forwards}
+.slot.full .num{display:none}
+@keyframes pop{60%{transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
+.slot.full .nm{color:var(--ink)}
+#hold{width:min(320px,70vw);height:6px;border-radius:9px;background:var(--line);overflow:hidden;opacity:0;transition:opacity .2s}
+#hold.show{opacity:1}
+#hold i{display:block;height:100%;width:0;background:var(--ink)}
+#holdName{font-size:15px;min-height:22px;color:var(--ink)}
+
+/* ── 웹캠 미리보기 ── */
+#cam{position:fixed;left:20px;bottom:20px;width:clamp(150px,18vw,240px);border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 6px 24px rgba(84,74,59,.12);background:#f4efe4;z-index:20;display:none}
+#cam.show{display:block}
+#cam canvas{display:block;width:100%;transform:scaleX(-1)}
+#camMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:10px;font-size:12px;color:var(--sub);text-align:center;line-height:1.5}
+#camMsg.off{display:none}
+#kbd{position:fixed;right:16px;bottom:12px;font-size:11px;color:#ccc;z-index:20}
+
+/* ── 번역 중 ── */
+#tr{font-size:clamp(22px,3vw,34px);letter-spacing:.02em}
+.dots::after{content:"";animation:dots 1.4s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%,100%{content:"..."}}
+
+/* ── 편지 ── */
+.tabs{display:flex;gap:6px;margin-bottom:0}
+.tabs button{font:inherit;font-size:15px;background:none;border:0;border-bottom:1.5px solid transparent;color:var(--sub);padding:6px 14px;cursor:pointer}
+.tabs button.on{color:var(--ink);border-color:var(--ink)}
+.letter{display:flex;flex-direction:column;gap:clamp(14px,3vh,26px);align-items:flex-start;min-height:200px}
+.ln{display:flex;align-items:center;gap:18px;min-height:clamp(44px,7vh,68px)}
+.ln .em{width:clamp(40px,6vw,64px);height:clamp(40px,6vw,64px);font-size:clamp(30px,4.6vw,48px);flex-shrink:0}
+.ln .tx{font-size:clamp(24px,3.4vw,40px);text-align:left;line-height:1.4;min-width:1em}
+
+/* ── 엽서 고르기 ── */
+.card-tabs{display:flex;align-items:center}
+.ctab{display:flex;align-items:center;justify-content:center;min-width:clamp(72px,7vw,100px);height:44px;padding:10px;background:none;border:none;cursor:pointer;font-size:clamp(16px,1.4vw,20px);font-weight:400;letter-spacing:-.06em;color:#999;transition:color .18s;touch-action:manipulation}
+.ctab.on{color:#1a1a1a}
+.ctab[data-c="ja"]{font-family:'Noto Sans JP',sans-serif}
+.ctab[data-c="ko"]{font-family:'Pretendard',sans-serif}
+.ctab[data-c="zh"]{font-family:'Noto Sans JP','Noto Sans SC',sans-serif}
+.ctab[data-c="en"]{font-family:'Poppins',sans-serif}
+#s-card{flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0;gap:0}
+.card-top{width:100%;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:50px 24px 16px;flex-shrink:0}
+.card-main{flex:1;width:100%;position:relative;overflow:hidden;min-height:0}
+.card-footer{flex-shrink:0;width:100%;padding:clamp(8px,2vmin,20px) 24px 50px;display:flex;justify-content:center}
+.card-hint{font-size:clamp(13px,1.4vw,20px);color:#808080;letter-spacing:-.03em;text-align:center}
+#put{display:flex;align-items:center;justify-content:center;height:clamp(40px,5vh,52px);min-width:clamp(120px,10vw,140px);padding:0 clamp(16px,2vw,24px);margin-left:clamp(8px,1.5vw,20px);background:#161413;color:#fff;border:none;border-radius:999px;font-family:'Noto Sans JP',sans-serif;font-size:clamp(14px,1.25vw,18px);font-weight:400;letter-spacing:-.06em;cursor:pointer;white-space:nowrap;transition:opacity .15s;touch-action:manipulation}
+#put:hover{opacity:.85}
+/* ── 봉투 스테이지 ── */
+#ec-stage{position:absolute;width:900px;height:1100px}
+#ec-cam{position:absolute;inset:0;transform-origin:450px 520px}
+#ec-env{position:absolute;left:190px;top:520px;width:520px;height:360px;cursor:pointer;touch-action:manipulation;filter:drop-shadow(0 12px 22px rgba(40,45,55,.07))}
+.ec-layer{position:absolute;inset:0}
+#ec-back{background:rgba(235,235,232,.38);z-index:1;overflow:hidden}
+#ec-back::after{content:"";position:absolute;inset:0;background:url(image/paper-texture.png);background-size:cover;opacity:.38;mix-blend-mode:multiply}
+#ec-lining{display:none}
+#ec-card{position:absolute;left:260px;top:0;z-index:3;background:#f7f2e8;box-shadow:0 3px 10px #00000017;overflow:hidden;cursor:pointer}
+#ec-card img{width:100%;height:100%;object-fit:cover;display:block}
+#ec-flap{position:absolute;left:0;top:0;width:520px;height:230px;transform-origin:50% 0}
+#ec-front{z-index:4}
+#ec-front svg,#ec-flap svg{width:100%;height:100%;display:block;overflow:visible}
+#ec-front svg>path{filter:drop-shadow(0 0 2px rgba(40,45,55,.10))}
+#ec-front path,#ec-flap path{stroke:none}
+#ec-flap svg{filter:drop-shadow(0 2px 3px rgba(40,45,55,.12))}
+.ec-frost{position:absolute;inset:0;pointer-events:none;z-index:3}
+#ec-back,#ec-front,#ec-flap,.ec-frost{transition:opacity .5s}
+#ec-stage.noenv #ec-back,#ec-stage.noenv #ec-front,#ec-stage.noenv #ec-flap,#ec-stage.noenv .ec-frost{opacity:0}
+#ec-stage.noenv #ec-env{pointer-events:none}
+.ec-frost .g{position:absolute;left:260px;top:0;overflow:hidden;background:#f7f2e8;filter:blur(4.5px) saturate(.85)}
+.ec-frost .g img{width:100%;height:100%;object-fit:cover;display:block}
+/* ── QR 오버레이 ── */
+#qr-ov{display:none;position:fixed;inset:0;background:#fff;z-index:200;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,2vmin,24px);text-align:center;padding:40px}
+#qr-ov.on{display:flex}
+#qr-title{font-size:clamp(18px,2.4vw,28px);font-weight:500;letter-spacing:-.02em;margin-bottom:clamp(10px,2vmin,22px)}
+#qr-box{width:min(200px,50vw);height:min(200px,50vw);display:flex;align-items:center;justify-content:center}
+#qr-box svg{width:100%;height:100%}
+#qr-sub{font-size:clamp(13px,1.4vw,17px);color:#808080;white-space:nowrap}
+#qr-home{font:inherit;font-size:clamp(14px,1.4vw,18px);font-weight:500;padding:12px 32px;border-radius:99px;border:1px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer;margin-top:clamp(18px,3.5vmin,36px)}
+#qr-home:hover{background:var(--ink);color:#fff}
+@media(max-width:599px){.card-top{flex-wrap:wrap}.card-tabs{width:100%;justify-content:center}}
+@media(max-width:560px){.scr{gap:22px;padding-top:64px}.slots{gap:8px}}
+@media(max-height:500px){.card-top{padding-top:10px;padding-bottom:6px}.card-footer{padding-top:4px;padding-bottom:8px}}
+
+/* ── 손 등장 장면 ①~④ ── */
+.intro{justify-content:flex-start;padding-top:clamp(70px,15vh,160px);gap:20px;cursor:pointer}
+.intro.mid{justify-content:center;padding-top:72px}
+.tt{font-size:clamp(22px,3.1vw,36px);line-height:1.75;min-height:3.5em}
+.tt p{opacity:0;transform:translateY(8px);transition:opacity 1s,transform 1s}
+.tt p.in{opacity:1;transform:none}
+.tt.big{font-size:clamp(28px,4.2vw,50px)}
+.hands{position:absolute;left:0;right:0;bottom:0;height:min(50vh,440px);display:flex;justify-content:center;align-items:flex-end;gap:clamp(6px,3.5vw,56px);overflow:hidden;pointer-events:none}
+.h{position:relative;width:clamp(104px,17vw,210px);flex:0 0 auto;transform:translateY(108%);transition:transform 1.2s cubic-bezier(.2,.85,.25,1)}
+.h.up{transform:none}
+.h svg{display:block;width:100%;height:auto;overflow:visible}
+.h .lb{position:absolute;left:0;right:0;top:-38px;text-align:center;font-size:clamp(17px,1.9vw,24px);opacity:0;transition:opacity .9s .5s}
+.h.up .lb{opacity:1}
+.five .h{width:clamp(70px,13vw,165px)}
+.hands.has-lb{height:min(62vh,540px);padding-top:44px}
+.gv svg{width:100%;height:100%}
+/* 한 손씩 가운데에 나타났다가 디졸브로 사라진다 */
+.hands.solo{display:block;height:min(68vh,580px);padding-top:0}
+.solo .h{position:absolute;left:50%;bottom:0;width:clamp(170px,27vw,320px);transform:translateX(-50%);opacity:0;transition:opacity .6s ease-in-out,transform .8s ease-in-out}
+.solo .h.wide{width:clamp(200px,29vw,340px)}
+.h.wide{width:calc(clamp(104px,17vw,210px)*1.15)}
+.solo .h.in{opacity:1}
+.solo .h.out{opacity:0}
+.solo .h.r{transform:translateX(calc(-50% + 70px))}
+.solo .h.r.in{transform:translateX(-50%)}
+.solo .h .lb{top:-42px;font-size:clamp(20px,2.4vw,30px);opacity:1;transition:none}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-light.css">
+</head>
+<body class="l-ko">
+<a id="back" href="index.html" aria-label="back">←</a>
+
+<!-- ① 손 등장 -->
+<section class="scr intro" id="s-i1">
+  <div class="tt hand"><p data-t="i1a"></p><p data-t="i1b"></p></div>
+  <div class="hands" data-hands="wave,wave,wave"></div>
+</section>
+<!-- ② 다섯 가지 손짓 -->
+<section class="scr intro five" id="s-i2">
+  <div class="tt hand"><p data-t="i2a"></p><p data-t="i2b"></p></div>
+  <div class="hands has-lb solo" data-hands="wave,fist,victory,thumbsUp,heart"></div>
+</section>
+<!-- ③ 세 가지 선택 -->
+<section class="scr intro" id="s-i3">
+  <div class="tt hand"><p data-t="i3a"></p><p data-t="i3b"></p></div>
+  <div class="hands has-lb" data-hands="wave,victory,fist"></div>
+</section>
+<!-- ④ 준비 -->
+<section class="scr intro mid" id="s-i4">
+  <div class="tt hand big"><p data-t="i4a"></p><p data-t="i4b"></p></div>
+</section>
+
+<!-- 3. 3, 2, 1 -->
+<section class="scr" id="s-count"><div id="count"></div></section>
+
+<!-- 4. 손짓 입력 -->
+<section class="scr" id="s-capture">
+  <h1 data-t="capTitle"></h1>
+  <div class="slots" id="slots"></div>
+  <div><div id="holdName"></div><div id="hold"><i></i></div></div>
+  <p class="sub" data-t="capSub"></p>
+</section>
+
+<!-- 5. 글로 번역 중 -->
+<section class="scr" id="s-translate"><div id="tr" class="hand"><span data-t="translating"></span><span class="dots"></span></div></section>
+
+<!-- 6. 쓰여진 글 -->
+<section class="scr" id="s-letter">
+  <div class="tabs" id="tabs"></div>
+  <div class="letter hand" id="letter"></div>
+  <div class="row"><button class="btn" id="retry" data-t="retry"></button><button class="btn fill" id="done" data-t="done"></button></div>
+</section>
+
+<!-- 7. 엽서 고르기 -->
+<section class="scr" id="s-card">
+  <div class="card-top">
+    <div class="card-tabs" id="card-tabs"></div>
+    <button id="put" data-t="put"></button>
+  </div>
+  <div class="card-main" id="card-main">
+    <div id="ec-stage"><div id="ec-cam">
+      <div id="ec-env">
+        <div class="ec-layer" id="ec-back"></div>
+        <div class="ec-layer" id="ec-lining"></div>
+        <div class="ec-layer" id="ec-front"><svg viewBox="0 0 520 360">
+          <path d="M0 0L260 205L0 360Z" fill="#f7f7f5" fill-opacity=".48"/>
+          <path d="M520 0L260 205L520 360Z" fill="#f7f7f5" fill-opacity=".48"/>
+          <path d="M0 360L225 170Q260 148 295 170L520 360Z" fill="#ffffff" fill-opacity=".52"/>
+        </svg></div>
+        <div id="ec-flap"><svg viewBox="0 0 520 230">
+          <path d="M0 0H520L292 208Q260 236 228 208Z" fill="#ffffff" fill-opacity=".55"/>
+        </svg></div>
+        <div id="ec-card"><img id="ec-art" alt="엽서"/></div>
+      </div>
+    </div></div>
+  </div>
+  <div class="card-footer">
+  </div>
+</section>
+<div id="qr-ov"><div id="qr-title"></div><div id="qr-box"></div><div id="qr-sub"></div><button id="qr-home"></button></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="pencil" filterUnits="userSpaceOnUse" x="-80" y="0" width="560" height="700">
+    <feTurbulence id="noise" baseFrequency=".035" numOctaves="2" seed="1"/>
+    <feDisplacementMap in="SourceGraphic" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+  </filter></defs></svg>
+<div id="cam"><canvas id="camc"></canvas><div id="camMsg"></div></div>
+<video id="video" autoplay playsinline muted style="display:none"></video>
+<div id="kbd">1~5 : test · R : reset</div>
+
+<script type="module">
+import { FilesetResolver, GestureRecognizer } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+import { GESTURES } from "./gestures.js";
+import { COUNTRIES, composePostcard, linesFor, getFontStack } from "./postcard.js";
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const LANGS = ["ja","ko","zh","en"];
+const TAB_LABEL = { ja:"日本語", ko:"한국어", zh:"中文", en:"English" };
+
+// ══ 문구 ══
+const T = {
+ ko:{ guideTitle:"이런 손짓이 있어요", guideSub:"카메라에 손을 보여주면 손짓을 읽어요. 먼저 한번 해 보세요.", next:"다음",
+      n1:"이 중 3가지 손짓으로", n2:"다음 사람에게 전할 글을 쓸 거예요.", n3:"손짓의 순서에 따라 문장이 달라져요.",
+      capTitle:"손짓을 하나씩 보여주세요", capSub:"잠깐 유지하면 인식돼요 · 같은 손짓은 한 번만 쓸 수 있어요",
+      translating:"글로 번역 중", retry:"다시 말하기", done:"완료", cardTitle:"엽서를 골라주세요", put:"봉투에 넣기", cardHint:"편지를 터치해 내용을 확인해 보세요.",
+      camLoad:"카메라 준비 중…", camOff:"카메라를 켤 수 없어요.\n키보드 1~5로 테스트해 보세요.", camOk:"" },
+ ja:{ guideTitle:"こんな手のことばがあります", guideSub:"カメラに手を向けると、ジェスチャーを読み取ります。まず試してみましょう。", next:"次へ",
+      n1:"この中から3つのジェスチャーで、", n2:"次の人に届ける言葉を書きます。", n3:"順番によって、言葉が変わります。",
+      capTitle:"ジェスチャーをひとつずつ見せてください", capSub:"少しそのままキープしてね · 同じジェスチャーは一度だけ使えます",
+      translating:"言葉に翻訳中", retry:"もう一度", done:"完了", cardTitle:"はがきを選んでください", put:"封筒に入れる", cardHint:"タップしてお手紙の内容をご確認ください。",
+      camLoad:"カメラ準備中…", camOff:"カメラを起動できません。\nキーボードの1〜5で試せます。", camOk:"" },
+ zh:{ guideTitle:"有这些手势", guideSub:"把手伸向摄像头，我会读懂你的手势。先试一试吧。", next:"下一步",
+      n1:"用其中的3个手势，", n2:"写下想传给下一个人的话。", n3:"顺序不同，句子也会不同。",
+      capTitle:"请依次做出手势", capSub:"保持一小会儿即可识别 · 同一个手势只能用一次",
+      translating:"正在翻译成文字", retry:"重来", done:"完成", cardTitle:"请选择明信片", put:"放进信封", cardHint:"触碰明信片，查看信的内容吧。",
+      camLoad:"摄像头准备中…", camOff:"无法打开摄像头。\n可以用键盘 1~5 测试。", camOk:"" },
+ en:{ guideTitle:"Five gestures to try", guideSub:"Show your hand to the camera and it will read your gesture. Try one first.", next:"Next",
+      n1:"Pick 3 of these gestures", n2:"to write a message for the next person.", n3:"The order changes the words.",
+      capTitle:"Show one gesture at a time", capSub:"Hold it for a moment · each gesture can be used once",
+      translating:"Translating into words", retry:"Try again", done:"Done", cardTitle:"Choose a postcard", put:"Put in envelope", cardHint:"Tap the card to read your letter.",
+      camLoad:"Starting camera…", camOff:"Can't start the camera.\nTry keys 1–5 to test.", camOk:"" },
+};
+
+const T2 = {
+ ko:{ i1a:"이제 말 대신 손짓으로", i1b:"다음 사람에게 전할 편지를 써 볼 거예요.", i2a:"편지를 쓸 때 사용할 수 있는", i2b:"손짓은 모두 다섯 가지예요.",
+      i3a:"이 중 세 가지 손짓을 보여주세요.", i3b:"당신의 손짓이 하나의 편지가 될 거예요.", i4a:"준비되었나요?", i4b:"이제 당신의 이야기를 들려주세요!" },
+ ja:{ i1a:"これからは言葉のかわりに、ジェスチャーで", i1b:"次の人に届ける手紙を書いてみましょう。", i2a:"手紙を書くときに使える", i2b:"ジェスチャーは全部で5つあります。",
+      i3a:"この中から3つのジェスチャーを見せてください。", i3b:"あなたのジェスチャーが、一通の手紙になります。", i4a:"準備はいいですか？", i4b:"さあ、あなたの物語を聞かせてください！" },
+ zh:{ i1a:"现在不用语言，用手势", i1b:"写一封给下一个人的信吧。", i2a:"写信时可以使用的", i2b:"手势一共有五种。",
+      i3a:"请从中做出三个手势。", i3b:"你的手势将变成一封信。", i4a:"准备好了吗？", i4b:"现在，请讲述你的故事！" },
+ en:{ i1a:"Now, instead of words, use gestures", i1b:"to write a letter for the next person.", i2a:"There are five gestures", i2b:"you can use to write your letter.",
+      i3a:"Show us any three of them.", i3b:"Your gestures will become a letter.", i4a:"Ready?", i4b:"Now, tell us your story!" },
+};
+for (const l in T2) Object.assign(T[l], T2[l]);
+const GN = {
+ wave:    { ko:"인사", ja:"あいさつ", zh:"打招呼", en:"Hello" },
+ thumbsUp:{ ko:"엄지척", ja:"いいね", zh:"点赞", en:"Thumbs up" },
+ victory: { ko:"브이", ja:"ピース", zh:"比耶", en:"Peace" },
+ fist:    { ko:"주먹", ja:"グー", zh:"握拳", en:"Fist" },
+ heart:   { ko:"두 손 하트", ja:"両手ハート", zh:"双手比心", en:"Heart" },
+};
+const RAW_TO_KEY = {};
+for (const [k, g] of Object.entries(GESTURES)) for (const raw of g.keys) RAW_TO_KEY[raw] = k;
+const KEY_NUM = { 1:"wave", 2:"thumbsUp", 3:"victory", 4:"fist", 5:"heart" };
+
+// ══ 손 그림: 「손의 말」 아티팩트의 손 엔진 (선으로 그린 손이 자세 사이를 부드럽게 변하고, 선은 연필처럼 떨린다) ══
+const INK = "#161412", PAPER = "#ffffff";
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+// 손가락 = [뿌리x,뿌리y, 마디x,마디y, 끝x,끝y, 굵기, 앞으로 접힘(0/1)] / p = 손바닥 다각형
+const POSES = {
+ wave: { sway: 9,
+  f: [[185,320,152,278,130,240,18,0],[178,268,164,202,154,135,16,0],[201,262,202,184,206,108,16,0],[223,266,237,200,250,135,16,0],[238,288,264,242,290,188,14,0]],
+  p: [172,352,163,302,170,262,200,250,232,260,250,292,228,345] },
+ thumbsUp: { sway: 2,
+  f: [[184,285,198,225,210,145,20,0],[212,255,248,255,272,255,15,1],[212,284,248,284,270,284,15,1],[212,313,244,313,263,313,15,1],[208,340,234,340,247,338,13,1]],
+  p: [175,355,157,305,162,258,192,242,230,246,230,340,224,355] },
+ victory: { sway: 4,
+  f: [[134,324,170,334,212,324,21,1],[160,330,150,230,138,130,16,0],[196,326,205,226,218,126,16,0],[228,340,228,312,228,292,15,1],[252,344,252,320,252,304,14,1]],
+  p: [136,338,138,302,258,302,264,338,240,384,166,384,140,362] },
+ fist: { sway: 3,
+  f: [[134,324,160,326,198,314,21,1],[150,340,150,296,150,252,16,1],[181,340,181,293,181,246,16,1],[212,340,212,296,212,252,16,1],[243,344,243,306,243,268,15,1]],
+  p: [136,338,138,302,258,302,264,338,240,384,166,384,140,362] },
+};
+const NSVG = "http://www.w3.org/2000/svg";
+const TAB_LB = { ja: "日本", ko: "한국", zh: "中国", en: "USA" };   // 엽서 화면 탭: 첫 화면 탭과 같은 표기
+const STATIC_CUSTOM = false;   // true면 주먹·브이를 손으로 그린 고정 그림으로 쓴다(움직임 없음)
+const copyPose = o => ({ sway: o.sway, f: o.f.map(a => [...a]), p: [...o.p] });
+const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2);   // 살짝 튕기며 도착
+const mixv = (a, b, k) => a + (b - a) * k;
+const fingerD = a => `M${a[0]} ${a[1]}Q${2 * a[2] - (a[0] + a[4]) / 2} ${2 * a[3] - (a[1] + a[5]) / 2} ${a[4]} ${a[5]}`;
+const rigs = new Set();
+
+// 손 한 개의 뼈대 → 선 (parentG 안에 그린다)
+class Core {
+  constructor(parentG, key, morphFrom) {
+    const mk = c => { const p = document.createElementNS(NSVG, "path"); p.style.cssText = `fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:${c}`; parentG.append(p); return p; };
+    this.uk = [...Array(7)].map(() => mk(INK)); this.uw = [...Array(7)].map(() => mk(PAPER));
+    this.front = [1, 2, 3, 4, 0].map(i => ({ i, k: mk(INK), w: mk(PAPER) }));
+    const start = POSES[morphFrom && POSES[morphFrom] ? morphFrom : key];
+    this.now = copyPose(start); this.from = copyPose(start); this.to = POSES[key]; this.t0 = performance.now();
+  }
+  pose(key) { if (!POSES[key]) return; this.from = copyPose(this.now); this.to = POSES[key]; this.t0 = performance.now(); }
+  draw(t) {
+    const dt = calm ? 1e4 : t - this.t0, F = this.from, T = this.to, n = this.now;
+    // 손가락마다 조금씩 늦게 움직여야 사람 손처럼 보인다
+    n.f = T.f.map((f, i) => { const k = ease((dt - i * 70) / 650); return f.map((v, j) => mixv(F.f[i][j], v, j < 6 ? k : Math.min(Math.max(k, 0), 1))); });
+    const k = ease((dt - 100) / 650); n.p = T.p.map((v, i) => mixv(F.p[i], v, k)); n.sway = mixv(F.sway, T.sway, Math.min(Math.max(k, 0), 1));
+    const p = n.p; let palm = "M"; for (let i = 0; i < p.length; i += 2) palm += (i ? "L" : "") + p[i] + " " + p[i + 1]; palm += "Z";
+    const put = (e, d, w, fill) => { e.setAttribute("d", d); e.style.strokeWidth = Math.max(w, 0); e.style.fill = fill || "none"; };
+    const ARM = T.arm || "M200 335C196 420 208 500 203 640";
+    put(this.uk[0], ARM, 62); put(this.uw[0], ARM, 50);
+    put(this.uk[1], palm, 30, INK); put(this.uw[1], palm, 18, PAPER);
+    n.f.forEach((a, i) => { put(this.uk[i + 2], fingerD(a), 2 * a[6] + 6); put(this.uw[i + 2], fingerD(a), 2 * a[6] - 6); });
+    this.front.forEach(o => { const a = n.f[o.i], r = a[6], on = a[7]; put(o.k, fingerD(a), on > .02 ? 2 * r + 6 : 0); put(o.w, fingerD(a), on > .02 ? 2 * r - 6 : 0); const q = Math.min(Math.max((on - .9) / .1, 0), 1); o.k.style.opacity = q; o.w.style.opacity = q > 0 ? 1 : 0; });
+  }
+}
+class Hand {
+  // key: 'wave'|'thumbsUp'|'victory'|'fist'|'heart',  morphFrom: 이 자세에서 key 자세로 변하며 등장
+  constructor(key, { morphFrom = null } = {}) {
+    this.key = key; this.phase = Math.random() * 3000;
+    const svg = document.createElementNS(NSVG, "svg");
+    svg.setAttribute("viewBox", "0 50 400 530"); svg.setAttribute("role", "img");
+    const g = document.createElementNS(NSVG, "g"); g.setAttribute("filter", "url(#pencil)");
+    this.move = document.createElementNS(NSVG, "g"); g.append(this.move); svg.append(g); this.svg = svg;
+    if (key === "heart" || key === "heartL" || key === "heartR") {
+      svg.setAttribute("viewBox", key === "heart" ? "-65 200 530 530" : "0 290 400 380");   // 칸에 들어가는 하트는 다른 제스처와 손 크기가 맞도록 작게 + 손목 길게 (L/R은 등장 연출용이라 그대로)
+      // 손과 팔을 한 줄로 이은 윤곽선 (손목에 끊는 선 없음). 위는 열린 선, 속색은 따로 칠한다
+      const OPEN = "M58 1300C66 1100 72 900 66 760C64 730 62 710 62 685C62 640 115 570 140 470C160 390 180 320 205 285C250 230 330 140 385 100C410 85 440 92 470 108L545 148C585 168 600 195 600 245L600 315C598 332 575 332 558 318C535 300 518 268 490 262C445 252 395 268 360 308C322 352 322 420 348 470C378 530 430 572 500 598C558 618 600 640 600 685L600 712C598 724 585 724 568 714C535 692 495 668 455 662C415 658 375 672 335 683C295 694 268 700 252 722C248 800 258 1000 272 1300";
+      const LINE = "M242 332C248 300 285 245 345 190C380 160 410 150 440 162L520 200C560 222 582 245 590 290";
+      for (const tf of ["translate(0 313) scale(.3333)", "translate(400 313) scale(-.3333 .3333)"].filter((_, i) => key === "heart" || (key === "heartL" ? i === 0 : i === 1))) {
+        const g2 = document.createElementNS(NSVG, "g"); g2.setAttribute("transform", tf); this.move.append(g2);
+        const mkp = (d, fill, stroke = true) => { const p = document.createElementNS(NSVG, "path"); p.setAttribute("d", d); p.style.cssText = `fill:${fill};stroke:${stroke ? INK : "none"};stroke-width:20;stroke-linejoin:round;stroke-linecap:round`; g2.append(p); };
+        mkp(OPEN + "L58 1300Z", PAPER, false); mkp(OPEN, "none"); mkp(LINE, "none");
+      }
+      this.cores = [{ draw() {}, now: { sway: 1.5 } }];
+    } else if (STATIC_CUSTOM && key === "victory") {
+      // 브이: 주먹에서 검지·중지만 펴고, 엄지가 약지·소지를 덮는다
+      const g2 = document.createElementNS(NSVG, "g"); g2.setAttribute("transform", "translate(-38 105) scale(.5)"); this.move.append(g2);
+      const mk = (d, fill, st = true) => { const p = document.createElementNS(NSVG, "path"); p.setAttribute("d", d); p.style.cssText = `fill:${fill};stroke:${st ? INK : "none"};stroke-width:17;stroke-linejoin:round;stroke-linecap:round`; g2.append(p); };
+      const IDX = "M345 300C335 200 318 80 306 -10C300 -55 350 -70 362 -30C380 60 400 180 418 285Z";
+      const MID = "M425 285C440 180 470 60 492 -26C504 -64 556 -52 548 -10C530 80 505 190 495 300Z";
+      const PINKY = "M588 255C595 235 620 228 645 235C662 245 665 270 662 295L652 370C648 400 618 412 596 402C578 392 576 365 578 340Z";
+      const RING = "M498 235C505 210 530 198 555 202C585 210 590 235 585 265L572 360C568 392 535 400 510 385C488 370 490 340 492 320Z";
+      const BODY = "M408 1400L408 620C410 575 395 535 350 485C300 440 262 380 270 320C276 285 290 245 310 240L345 236L420 270L520 250L655 270C668 340 660 400 640 450C622 492 585 520 566 585C560 615 558 650 558 700L560 1400Z";
+      const LEFT = "M408 1400L408 620C410 575 395 535 350 485C300 440 262 380 270 320C276 285 290 255 312 252C322 248 332 248 345 248L505 262C545 268 545 322 505 334C470 346 410 338 365 342C360 342 357 352 362 368";
+      const RIGHT = "M655 270C668 340 660 400 640 450C622 492 585 520 566 585C560 615 558 650 558 700L560 1400";
+      mk(IDX, PAPER); mk(MID, PAPER); mk(BODY, PAPER, false); mk(PINKY, PAPER); mk(RING, PAPER);
+      mk(LEFT + "L330 330Z", PAPER, false); mk(LEFT, "none"); mk(RIGHT, "none");
+      this.cores = [{ draw() {}, now: { sway: 4 } }];
+    } else if (STATIC_CUSTOM && key === "fist") {
+      // 레퍼런스처럼: 네 손가락이 각각 둥글게 보이고, 엄지가 손가락 앞을 가로지르는 주먹. 손목선 없이 한 줄
+      const g2 = document.createElementNS(NSVG, "g"); g2.setAttribute("transform", "translate(-38 72) scale(.5)"); this.move.append(g2);
+      const mk = (d, fill, st = true) => { const p = document.createElementNS(NSVG, "path"); p.setAttribute("d", d); p.style.cssText = `fill:${fill};stroke:${st ? INK : "none"};stroke-width:17;stroke-linejoin:round;stroke-linecap:round`; g2.append(p); };
+      const PINKY = "M588 235C595 215 620 208 645 215C662 225 665 250 662 275L652 350C648 380 618 392 596 382C578 372 576 345 578 320Z";
+      const RING = "M498 215C505 190 530 178 555 182C585 190 590 215 585 245L572 340C568 372 535 380 510 365C488 350 490 320 492 300Z";
+      const MID = "M425 200C428 168 455 155 478 156C505 160 512 185 510 215L497 335C492 362 470 366 445 355C425 345 418 322 420 300Z";
+      const IDX = "M340 240V190C340 165 362 155 380 155C402 155 420 168 420 195V240Z";
+      const LEFT = "M408 1400L408 620C410 575 395 535 350 485C300 440 262 380 270 320C276 285 290 245 310 240C320 236 330 236 345 236L440 236C470 238 470 285 440 295C415 303 390 300 362 300C357 300 355 312 360 330";
+      const RIGHT = "M655 250C668 330 660 400 640 450C622 492 585 520 566 585C560 615 558 650 558 700L560 1400";
+      [PINKY, RING, MID, IDX].forEach(d => mk(d, PAPER));
+      mk(LEFT + "L330 300Z", PAPER, false); mk(LEFT, "none"); mk(RIGHT, "none");
+      mk("M322 408C355 395 366 360 362 305", "none"); mk("M392 350C430 372 455 418 462 460", "none");
+      this.cores = [{ draw() {}, now: { sway: 2.5 } }];
+    } else this.cores = [new Core(this.move, key, morphFrom)];
+    rigs.add(this);
+  }
+  pose(key) { if (this.cores[0].pose) this.cores[0].pose(key); }
+  tick(t) {
+    if (!this.svg.isConnected) { rigs.delete(this); return; }
+    if (this.svg.closest(".scr:not(.on)")) return;                    // 안 보이는 화면의 손은 쉰다
+    this.cores.forEach(c => c.draw(t));
+    this.move.setAttribute("transform", calm ? "" : `rotate(${Math.sin((t + this.phase) / 260) * this.cores[0].now.sway} 203 580)`);
+  }
+}
+(function loop(t) { rigs.forEach(r => r.tick(t)); requestAnimationFrame(loop); })(0);
+// 연필선처럼 가장자리가 살짝 떨리게
+if (!calm) setInterval(() => document.getElementById("noise")?.setAttribute("seed", 1 + Math.random() * 3 | 0), 160);
+
+// 손 하나를 담은 div. morph=true면 인사 자세에서 해당 자세로 변하며 나타난다
+function gv(key, { morph = false } = {}) {
+  const d = document.createElement("div"); d.className = "gv";
+  const h = new Hand(key, { morphFrom: morph ? "wave" : null }); d.append(h.svg); d._hand = h; return d;
+}
+
+// ══ 상태 ══
+let lang = LANGS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "ko";
+let cur = "guide";
+let keys = [], used = new Set(), held = null, heldStart = 0, gapAt = 0, locked = false, lastProgress = performance.now();
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.body.className = "l-" + lang;
+  document.querySelectorAll("[data-t]").forEach(el => { el.textContent = T[lang][el.dataset.t]; });
+  document.querySelectorAll(".lb").forEach(b => { b.textContent = GN[b.dataset.k][lang]; });
+  document.querySelectorAll(".slot .nm").forEach(n => { if (n.dataset.k) n.textContent = GN[n.dataset.k][lang]; });
+  document.querySelectorAll(".ctab").forEach(b => { b.textContent = TAB_LB[b.dataset.c] ?? ""; });
+  if (!camReady && camMsg.textContent) camMsg.textContent = camFailed ? T[lang].camOff : T[lang].camLoad;
+  $("back").href = "index.html#" + lang;
+}
+function show(id) {
+  cur = id;
+  document.querySelectorAll(".scr").forEach(s => s.classList.toggle("on", s.id === "s-" + id));
+  $("cam").classList.toggle("show", id === "capture");
+  lastProgress = performance.now();
+}
+
+// ══ ①~④ 손 등장 장면 ══
+let introId = 0;
+function buildHands() {
+  document.querySelectorAll(".hands").forEach(box => {
+    box.replaceChildren();
+    if (box.classList.contains("solo")) {          // 한 손이 모양을 바꿔 가다가 마지막에 하트로 이어진다
+      const ks = box.dataset.hands.split(","), mk = ks.filter(k => k !== "heart");
+      const m = document.createElement("div"); m.className = "h"; const hand = new Hand(mk[0]); m.append(hand.svg); m._hand = hand; m._seq = mk; box.append(m);
+      const hl = document.createElement("div"); hl.className = "h wide"; hl.append(new Hand("heartL").svg); box.append(hl);
+      const hr = document.createElement("div"); hr.className = "h wide r"; hr.append(new Hand("heartR").svg); box.append(hr);
+      return;
+    }
+    for (const k of box.dataset.hands.split(",")) {
+      const h = document.createElement("div"); h.className = "h" + (k === "heart" ? " wide" : "");
+      h.append(new Hand(k).svg);
+      if (box.dataset.labels) { const lb = document.createElement("div"); lb.className = "lb hand"; lb.dataset.k = k; lb.textContent = GN[k][lang]; h.append(lb); }
+      box.append(h);
+    }
+  });
+}
+// 한 장면: 글줄과 손이 차례로 나타나고, 잠시 머문 뒤(또는 화면을 누르면) 다음으로
+async function scene(id, n, { handsFirst = false, textGap = 900, handGap = 600, hold = 3200 }) {
+  const sc = $("s-" + n);
+  sc.querySelectorAll(".h").forEach(h => { h.classList.remove("up", "in", "out"); h.style.transform = ""; });
+  sc.querySelectorAll(".tt p").forEach(p => p.classList.remove("in"));
+  void sc.offsetWidth; show(n);
+  let skipped = false; const skip = new Promise(ok => { sc.onclick = () => { skipped = true; ok(); }; });
+  const w = ms => Promise.race([sleep(ms), skip]);
+  const alive = () => id === introId && !skipped;
+  const texts = async () => { for (const p of sc.querySelectorAll(".tt p")) { if (!alive()) return; p.classList.add("in"); await w(textGap); } };
+  const solo = !!sc.querySelector(".solo");
+  const hands = async () => {
+    if (solo) {
+      const [m, hl, hr] = sc.querySelectorAll(".h");
+      m.classList.add("in"); await w(1400);
+      for (const k of m._seq.slice(1)) { if (!alive()) return; m._hand.pose(k); await w(1500); }
+      if (!alive()) return;
+      // 엄지척 손이 하트의 한쪽 손 자리로 옮겨 가며 하트 손으로 바뀌고, 곧 반대쪽 손이 나와 하트를 완성한다
+      const mr = m.getBoundingClientRect(), lr = hl.getBoundingClientRect();
+      const dx = (lr.left + lr.width * 55 / 400) - (mr.left + mr.width * 203 / 400);
+      m.style.transform = `translateX(calc(-50% + ${dx}px))`;
+      m.classList.remove("in"); m.classList.add("out"); hl.classList.add("in"); await w(1000);
+      if (!alive()) return;
+      hr.classList.add("in"); await w(2000);
+      for (const e of [hl, hr]) { e.classList.remove("in"); e.classList.add("out"); }
+      await w(600);
+      return;
+    }
+    for (const h of sc.querySelectorAll(".h")) {
+      if (!alive()) return;
+      h.classList.add("up"); await w(handGap);
+    }
+  };
+  await w(500);
+  if (handsFirst) { await hands(); await texts(); } else { await texts(); await hands(); }
+  await w(hold);
+  sc.onclick = null;
+  return id === introId;
+}
+async function runIntro() {
+  const id = ++introId; buildHands(); applyLang();
+  if (!await scene(id, "i1", { handsFirst: true, handGap: 350, textGap: 1100, hold: 2600 })) return;
+  if (!await scene(id, "i2", { textGap: 900, handGap: 800, hold: 2200 })) return;
+  if (!await scene(id, "i3", { textGap: 1000, handGap: 700, hold: 3000 })) return;
+  if (!await scene(id, "i4", { textGap: 1300, hold: 1800 })) return;
+  runCount();
+}
+async function runReady() {          // "다시 말하기" → 준비 장면만 다시
+  const id = ++introId;
+  if (await scene(id, "i4", { textGap: 1000, hold: 1500 })) runCount();
+}
+async function runCount() {
+  show("count");
+  for (const n of [3, 2, 1]) {
+    const el = $("count"); el.textContent = n;
+    el.classList.remove("tick"); void el.offsetWidth; el.classList.add("tick");
+    await sleep(1000);
+  }
+  startCapture();
+}
+
+// ══ 4. 손짓 입력 ══
+function buildSlots() {
+  $("slots").replaceChildren();
+  for (let i = 0; i < 3; i++) {
+    const s = document.createElement("div"); s.className = "slot"; s.id = "slot" + i;
+    s.innerHTML = `<div class="box"><span class="num">${i + 1}</span></div><div class="nm"></div>`;
+    $("slots").append(s);
+  }
+}
+function startCapture() {
+  keys = []; used = new Set(); held = null; locked = false;
+  buildSlots(); hideHold(); show("capture");
+}
+function showHold(key, ratio) {
+  $("hold").classList.add("show"); $("hold").firstChild.style.width = ratio * 100 + "%";
+  $("holdName").textContent = GN[key][lang];
+}
+function hideHold() { $("hold").classList.remove("show"); $("hold").firstChild.style.width = "0"; $("holdName").textContent = ""; }
+
+function confirmKey(key) {
+  held = null; hideHold();
+  used.add(key); keys.push(key); lastProgress = performance.now();
+  const s = $("slot" + (keys.length - 1));       // 왼쪽 칸부터 채워진다
+  s.classList.add("full");
+  s.querySelector(".box").append(gv(key, { morph: true }));
+  const nm = s.querySelector(".nm"); nm.dataset.k = key; nm.textContent = GN[key][lang];
+  if (keys.length >= 3) { locked = true; setTimeout(runTranslate, 1100); }
+}
+
+const HOLD_MS = 800, GRACE_MS = 250;
+function onGesture(raw) {
+  if (cur !== "capture" || locked) return;
+  const now = performance.now();
+  let key = RAW_TO_KEY[raw] ?? null;
+  if (key && used.has(key)) key = null;
+  if (key !== null && key === held) {
+    gapAt = 0;
+    const r = Math.min((now - heldStart) / HOLD_MS, 1);
+    showHold(key, r); if (r >= 1) confirmKey(key);
+  } else if (key === null && held !== null) {
+    if (!gapAt) gapAt = now;
+    else if (now - gapAt > GRACE_MS) { held = null; gapAt = 0; hideHold(); return; }
+    const r = Math.min((now - heldStart) / HOLD_MS, 1);
+    showHold(held, r); if (r >= 1) confirmKey(held);
+  } else {
+    gapAt = 0; held = key; heldStart = key ? now : 0;
+    if (key) lastProgress = now; else hideHold();
+  }
+}
+// 키보드 테스트 + 초기화
+addEventListener("keydown", e => {
+  if (e.key === "r" || e.key === "R") { if (cur === "capture") startCapture(); return; }
+  const k = KEY_NUM[e.key];
+  if (k && cur === "capture" && !locked && !used.has(k)) confirmKey(k);
+});
+// 오래 아무것도 안 하면 처음 안내로
+setInterval(() => { if (cur === "capture" && performance.now() - lastProgress > 60000) { runIntro(); } }, 5000);
+
+// ══ 5. 글로 번역 중 ══
+async function runTranslate() {
+  show("translate"); applyLang();
+  await sleep(2400);
+  show("letter"); renderLetter();
+}
+
+// ══ 6. 쓰여진 글 ══
+let typeRun = 0;
+function buildTabs() {
+  $("tabs").replaceChildren();
+  for (const l of LANGS) {
+    const b = document.createElement("button"); b.textContent = TAB_LABEL[l]; b.dataset.l = l;
+    b.onclick = () => { if (l === lang) return; lang = l; applyLang(); markTabs(); renderLetter(); };
+    $("tabs").append(b);
+  }
+  markTabs();
+}
+function markTabs() { [...$("tabs").children].forEach(b => b.classList.toggle("on", b.dataset.l === lang)); }
+async function renderLetter() {
+  const id = ++typeRun;
+  const box = $("letter"); box.replaceChildren();
+  const lines = linesFor(keys, lang);
+  const rows = keys.map(k => {
+    const r = document.createElement("div"); r.className = "ln";
+    const em = document.createElement("div"); em.className = "em"; em.append(gv(k));
+    const tx = document.createElement("div"); tx.className = "tx";
+    r.append(em, tx); box.append(r); return tx;
+  });
+  for (let i = 0; i < rows.length; i++) {
+    for (let n = 1; n <= lines[i].length; n++) {
+      if (id !== typeRun) return;
+      rows[i].textContent = lines[i].slice(0, n); await sleep(48);
+    }
+    await sleep(260);
+  }
+}
+$("retry").onclick = () => { typeRun++; runReady(); };
+$("done").onclick = () => { typeRun++; buildCards(); show("card"); };
+
+// ══ 7. 엽서 고르기 → 봉투 애니메이션 → QR ══
+let country = "ko";
+
+// 봉투 스테이지 변수
+let ecFl=1;
+const ecStage=$("ec-stage"), ecCam=$("ec-cam"), ecEnv=$("ec-env"),
+      ecFlap=$("ec-flap"), ecCard=$("ec-card"), ecArt=$("ec-art");
+
+// 봉투 종이 질감 (SVG 패턴으로 엽서 면 텍스처 적용)
+(()=>{
+  const TEX="image/paper-texture.png";
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("width","0");svg.setAttribute("height","0");svg.style.position="absolute";
+  const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
+  svg.appendChild(defs);document.body.appendChild(svg);
+  const angle=[90,-90,8,180],shift=[[0,0],[180,90],[70,260],[310,40]];
+  const fold=[[[0,0,1,0],"rgba(40,45,55,.10)"],[[1,0,0,0],"rgba(255,255,255,.16)"],[[0,1,0,0],"rgba(255,255,255,0)"],[[0,0,0,1],"rgba(255,255,255,.08)"]];
+  [...document.querySelectorAll("#ec-front path,#ec-flap path")].forEach((p,n)=>{
+    const pat=document.createElementNS("http://www.w3.org/2000/svg","pattern");
+    pat.id="ec-pp"+n;pat.setAttribute("width","520");pat.setAttribute("height","520");
+    pat.setAttribute("patternUnits","userSpaceOnUse");
+    pat.setAttribute("patternTransform","translate("+shift[n]+") rotate("+angle[n]+")");
+    const img=document.createElementNS("http://www.w3.org/2000/svg","image");
+    img.setAttribute("href",TEX);img.setAttribute("width","520");img.setAttribute("height","520");
+    pat.appendChild(img);defs.appendChild(pat);
+    const [v,tone]=fold[n];
+    const grad=document.createElementNS("http://www.w3.org/2000/svg","linearGradient");
+    grad.id="ec-fg"+n;grad.setAttribute("x1",v[0]);grad.setAttribute("y1",v[1]);
+    grad.setAttribute("x2",v[2]);grad.setAttribute("y2",v[3]);
+    [[0,"#1c232d",.03],[.02,"#fff",.2],[.09,"#fff",.03],[.75,"#fff",0],[1,"#1c232d",.03]].forEach(([o,c,a])=>{
+      const s=document.createElementNS("http://www.w3.org/2000/svg","stop");
+      s.setAttribute("offset",o);s.setAttribute("stop-color",c);s.setAttribute("stop-opacity",a);
+      grad.appendChild(s);
+    });
+    defs.appendChild(grad);
+    [["url(#ec-pp"+n+")",".62"],[tone,"1"],["url(#ec-fg"+n+")","1"]].forEach(([f,o])=>{
+      const q=p.cloneNode();q.setAttribute("fill",f);q.setAttribute("fill-opacity",o);p.parentNode.appendChild(q);
+    });
+  });
+})();
+
+// 봉투 프로스트(반투명) 효과
+const ecFrost=[0,1].map(()=>{
+  const f=document.createElement("div");f.className="ec-frost";
+  f.innerHTML='<div class="g"><img alt=""></div>';ecEnv.appendChild(f);return f;
+});
+ecFrost[0].style.clipPath="polygon(0 0,260px 205px,520px 0,520px 360px,0 360px)";
+
+let ecT=0, ecPortrait=true, ecRaf=0, ecDoneFn=null;
+const ecClamp=v=>Math.min(1,Math.max(0,v));
+const ecEase=v=>v<.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2;
+const ecSeg=(a,b)=>ecEase(ecClamp((ecT-a)/(b-a)));
+const ecMix=(a,b,p)=>a+(b-a)*p;
+
+function ecRenderFrost(open,turn){
+  const tip=Math.max(0,230*Math.cos(Math.PI*open));
+  ecFrost[1].style.clipPath="polygon(0 0,520px 0,260px "+tip+"px)";
+  ecFrost.forEach(f=>{
+    f.style.display=turn>0?"none":"block";
+    const g=f.firstChild,i=g.firstChild;
+    g.style.width=ecCard.style.width;g.style.height=ecCard.style.height;g.style.transform=ecCard.style.transform;
+    if(i.src!==ecArt.src)i.src=ecArt.src;
+  });
+}
+function ecRender(){
+  const open=ecSeg(0,.28),slide=ecSeg(.28,.58),turn=ecSeg(.6,.86);
+  ecFlap.style.transform="perspective(1400px) rotateX("+(180*open)+"deg)";
+  ecFlap.style.zIndex=open>.5?2:5;
+  const w=ecPortrait?330:440,h=ecPortrait?440:330;
+  ecCard.style.width=w+"px";ecCard.style.height=h+"px";
+  const y=ecMix(ecMix(180,-170,slide),-110,turn);
+  const rot=ecPortrait?ecMix(-90,0,turn):0;
+  const k=ecMix(1,474/330,turn);
+  ecCard.style.transform="translate(-50%,-50%) translateY("+y+"px) rotate("+rot+"deg) scale("+k+") scaleX("+ecFl+")";
+  ecCard.style.zIndex=turn>0?8:3;
+  ecEnv.style.transform="translateY("+ecMix(0,110,turn)+"px) rotate("+ecMix(-3,0,ecSeg(0,.3))+"deg)";
+  ecRenderFrost(open,turn);
+}
+function ecPlay(to){
+  cancelAnimationFrame(ecRaf);if(ecDoneFn)ecDoneFn(false);
+  const from=ecT,dur=Math.abs(to-from)*4.2*1000,start=performance.now();
+  return new Promise(res=>{
+    ecDoneFn=res;
+    (function tick(now){
+      const p=dur?ecClamp((now-start)/dur):1,finished=!dur||now-start>=dur;
+      ecT=finished?to:ecMix(from,to,p);ecRender();
+      if(finished){ecDoneFn=null;res(true)}else ecRaf=requestAnimationFrame(tick);
+    })(start);
+  });
+}
+function ecSetPostcard(src){
+  return new Promise((res,rej)=>{
+    ecArt.onload=()=>{ecPortrait=ecArt.naturalHeight>=ecArt.naturalWidth;ecRender();res();};
+    ecArt.onerror=rej;ecArt.src=src;
+  });
+}
+async function ecSendToEnvelope(src){
+  if(src)await ecSetPostcard(src);
+  ecT=1;ecRender();return ecPlay(0);
+}
+ecEnv.onclick=()=>{};  // 봉투는 "봉투에 넣기" 버튼으로만 움직인다
+
+// ── 엽서 클릭 → 뒤집기 + 한 줄씩 텍스트 애니메이션 ──
+let cardFlipped=false, cardBusy=false;
+const _imgCache={};
+const _loadImg=src=>(_imgCache[src]??=new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src;}));
+
+function drawThin(g, t, x, y, thin, size) {   // 중국어(ZCOOL KuaiLe)는 굵어서 획을 안쪽으로 깎아 얇게
+  if (!thin) { g.fillText(t, x, y); return; }
+  const c = document.createElement("canvas"); c.width = g.canvas.width; c.height = g.canvas.height;
+  const h = c.getContext("2d"); h.setTransform(g.getTransform());
+  h.font = g.font; h.fillStyle = g.fillStyle; h.textAlign = g.textAlign; h.textBaseline = g.textBaseline;
+  h.fillText(t, x, y);
+  h.globalCompositeOperation = "destination-out"; h.lineJoin = "round"; h.lineWidth = size * 0.05; h.strokeText(t, x, y);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, 0, 0); g.restore();
+}
+
+async function animateTextOnBack(backSrc,lines){
+  const fontStack=getFontStack(lang);
+  const fontNames=["KyoboHandwriting2025","KAWAIITEGAKIMOJI","KTEGAKI","Gaegu","Ma Shan Zheng","ZCOOL KuaiLe","LXGW WenKai"];
+  await Promise.all(fontNames.map(f=>document.fonts.load(`36px "${f}"`,lines.join("")))).catch(()=>{});
+  const backImg=await _loadImg(backSrc);
+  const W=948,H=1264; // 474×632 @ 2×
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  const g=cv.getContext("2d");
+  const TY=[678,762,846]; // 가로줄(345·387·429)보다 6px 위, 2× — 첫 줄부터 한 줄씩 바로 이어서
+  const TX=474,TS=36,TW=800;
+  const INK_C="#1A1A1A";
+  g.drawImage(backImg,0,0,W,H);
+  g.fillStyle=INK_C;g.textAlign="center";g.textBaseline="alphabetic";
+  lines.forEach((t,i)=>{                       // 타이핑 효과 없이 한 번에
+    let sz=TS;g.font=sz+"px "+fontStack;
+    while(g.measureText(t).width>TW&&sz>20){sz-=2;g.font=sz+"px "+fontStack;}
+    drawThin(g,t,TX,TY[i],lang==="zh",sz);
+  });
+  ecArt.src=cv.toDataURL("image/jpeg",0.92);
+}
+
+function ecFlipAnim(from,to,ms){
+  return new Promise(res=>{const s=performance.now();
+    (function tick(now){const t=Math.min(1,(now-s)/ms),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+      ecFl=Math.max(.001,from+(to-from)*e);ecRender();
+      if(t<1)requestAnimationFrame(tick);else{ecFl=to;ecRender();res();}})(s);});
+}
+async function flipCard(){
+  if(cardBusy)return;
+  cardBusy=true;
+  const c=COUNTRIES.find(x=>x.id===country);
+  await ecFlipAnim(1,.001,260);         // 가로로 접히듯 뒤집기 (앞 절반)
+  if(!cardFlipped){                 // 앞면 → 뒷면(편지 글 포함)
+    await ecSetPostcard(c.back||c.img).catch(()=>{});
+    await animateTextOnBack(c.back||c.img,linesFor(keys,lang));
+  }else{                            // 뒷면 → 앞면
+    await ecSetPostcard(c.img).catch(()=>{});
+  }
+  cardFlipped=!cardFlipped;
+  await ecFlipAnim(.001,1,260);         // 뒤 절반
+  cardBusy=false;
+}
+ecCard.addEventListener("click",e=>{e.stopPropagation();flipCard();});
+
+// 봉투 스테이지 반응형 크기 조정
+const EC_CONTENT={w:520,h:786,cx:450,cy:597};
+function ecFitStage(wW,wH){
+  const PAD=32,sc=Math.min((wW-PAD)/EC_CONTENT.w,(wH-PAD)/EC_CONTENT.h);
+  ecStage.style.transformOrigin="0 0";ecStage.style.transform="scale("+sc+")";
+  ecStage.style.left=(wW/2-EC_CONTENT.cx*sc)+"px";
+  ecStage.style.top=(wH/2-EC_CONTENT.cy*sc)+"px";
+}
+new ResizeObserver(entries=>{
+  const r=entries[0].contentRect;ecFitStage(r.width,r.height);
+}).observe($("card-main"));
+
+function buildCards(){
+  country=lang;
+  cardFlipped=false;
+  $("put").disabled=false;
+  $("card-tabs").replaceChildren();
+  for(const c of COUNTRIES){
+    const btn=document.createElement("button");
+    btn.className="ctab"+(c.id===country?" on":"");
+    btn.dataset.c=c.id;
+    btn.textContent=TAB_LB[c.id];
+    btn.onclick=()=>selectCountry(c.id);
+    $("card-tabs").append(btn);
+  }
+  cancelAnimationFrame(ecRaf);ecDoneFn=null;ecT=1;ecStage.classList.remove("noenv");ecRender();
+  selectCountry(country);
+}
+function selectCountry(id){
+  country=id;
+  if(lang!==id){lang=id;applyLang();}   // 탭을 고르면 버튼·안내 문구도 그 나라 말로
+  cardFlipped=false;
+  [...$("card-tabs").children].forEach(b=>b.classList.toggle("on",b.dataset.c===id));
+  showBackDefault();   // 기본값: 봉투 밖에서 뒷면(편지 글)이 보인다
+}
+let backSeq=0;
+async function showBackDefault(){
+  const seq=++backSeq, c=COUNTRIES.find(x=>x.id===country);
+  ecStage.classList.remove("noenv");
+  await ecSetPostcard(c.back||c.img).catch(()=>{});
+  if(seq!==backSeq)return;
+  await animateTextOnBack(c.back||c.img,linesFor(keys,lang));
+  if(seq!==backSeq)return;
+  cardFlipped=true;
+}
+
+// QR 표시
+const QTXT_M={
+  ko:{t:"엽서가 봉투에 담겼어요",s:"스마트폰으로 QR을 스캔해서 엽서를 간직하세요.",b:"처음으로"},
+  ja:{t:"はがきが封筒に入りました",s:"スマートフォンでQRコードを読み取って、はがきを持ち帰りましょう。",b:"はじめに戻る"},
+  zh:{t:"明信片已放进信封",s:"用手机扫描二维码，把明信片带回家。",b:"回到开头"},
+  en:{t:"Your postcard is in the envelope",s:"Scan the QR code with your phone to keep your postcard.",b:"Back to start"},
+};
+const PUBLIC_BASE=localStorage.getItem("kotoba.publicBase")||"https://csyntaxx.github.io/hand-body-language/";
+function viewURL(e){
+  const hn=location.hostname;
+  const local=!hn||hn==="localhost"||hn.endsWith(".local")||/^(127\.|0\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hn)||location.protocol==="file:";
+  const base=local?PUBLIC_BASE:new URL(".",location.href).href;
+  return base+"view.html#l="+e.lang+"&c="+e.country+"&k="+e.keys.join(".");
+}
+function loadScript(src){return new Promise((ok,no)=>{const x=document.createElement("script");x.src=src;x.onload=ok;x.onerror=no;document.head.append(x);});}
+
+$("put").onclick=async()=>{
+  $("put").disabled=true;
+  const entry={id:Date.now().toString(36),lang,country,keys:[...keys],t:Date.now()};
+  let list=[];
+  try{list=JSON.parse(localStorage.getItem("kotoba.letters")||"[]");}catch{}
+  list.push(entry);
+  localStorage.setItem("kotoba.letters",JSON.stringify(list.slice(-40)));
+  try{
+    backSeq++;                                  // 진행 중인 기본 뒷면 그리기 취소
+    while(cardBusy)await sleep(50);
+    if(cardFlipped)await flipCard();            // 뒷면 → 앞면으로 뒤집기
+    await sleep(300);
+    const c=COUNTRIES.find(x=>x.id===country);
+    await ecSendToEnvelope(c.img);              // 앞면 엽서가 봉투에 들어간다
+  }catch{await ecPlay(0);}
+  await new Promise(r=>setTimeout(r,900));
+  const q=QTXT_M[lang]||QTXT_M.ko;
+  $("qr-title").textContent=q.t;
+  $("qr-sub").textContent=q.s;
+  $("qr-home").textContent=q.b;
+  try{
+    await loadScript("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js");
+    const qr=qrcode(0,"M");qr.addData(viewURL(entry));qr.make();
+    $("qr-box").innerHTML=qr.createSvgTag({cellSize:4,margin:0,scalable:true});
+  }catch{$("qr-box").textContent=viewURL(entry);}
+  $("qr-home").onclick=()=>{location.href="index.html#"+lang;};
+  $("qr-ov").classList.add("on");
+};
+
+// ══ 카메라 + MediaPipe (hand-tracking.html의 인식 로직 그대로) ══
+const video = $("video"), camc = $("camc"), cctx = camc.getContext("2d"), camMsg = $("camMsg");
+let camReady = false, camFailed = false, recognizer, lastT = -1;
+const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const HH_INDEX = 0.45, HH_THUMB = 0.60;
+const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const hs = lm => d2(lm[0], lm[9]);
+function detectHandHeart(res) {
+  if (res.landmarks.length < 2) return false;
+  const [h0, h1] = res.landmarks, a = (hs(h0) + hs(h1)) / 2;
+  return d2(h0[8], h1[8]) / a < HH_INDEX && d2(h0[4], h1[4]) / a < HH_THUMB;
+}
+const FIST_MIN_SCORE = 0.85, FIST_MAX_Y = 0.70;
+function pickRaw(res) {
+  if (detectHandHeart(res)) return "손하트";
+  for (let i = 0; i < res.gestures.length; i++) {
+    const top = res.gestures[i]?.[0];
+    if (!top || top.categoryName === "None") continue;
+    if (top.categoryName === "Closed_Fist") {
+      const wy = res.landmarks[i]?.[0]?.y ?? 1;
+      if (top.score < FIST_MIN_SCORE || wy > FIST_MAX_Y) continue;
+    }
+    return top.categoryName;
+  }
+  return null;
+}
+function draw(res) {
+  cctx.drawImage(video, 0, 0, camc.width, camc.height);
+  cctx.strokeStyle = "#1A1A1A"; cctx.fillStyle = "#fff"; cctx.lineWidth = 2;
+  for (const lm of res.landmarks) {
+    for (const [a, b] of CONNECTIONS) { cctx.beginPath(); cctx.moveTo(lm[a].x * camc.width, lm[a].y * camc.height); cctx.lineTo(lm[b].x * camc.width, lm[b].y * camc.height); cctx.stroke(); }
+    for (const p of lm) { cctx.beginPath(); cctx.arc(p.x * camc.width, p.y * camc.height, 3, 0, 7); cctx.fill(); cctx.stroke(); }
+  }
+}
+// 가이드 화면에서도 인식되면 해당 카드에 불이 켜진다
+function lightGuide(raw) {
+  const k = RAW_TO_KEY[raw] ?? null;
+  document.querySelectorAll(".gcard").forEach(c => c.classList.toggle("hit", c.dataset.k === k));
+}
+function loop() {
+  requestAnimationFrame(loop);
+  if (!recognizer || video.readyState < 2 || video.currentTime === lastT) return;
+  if (cur !== "capture") return;
+  lastT = video.currentTime;
+  const res = recognizer.recognizeForVideo(video, performance.now());
+  draw(res);
+  const raw = pickRaw(res);
+  onGesture(raw);
+}
+async function initCamera() {
+  camMsg.textContent = T[lang].camLoad;
+  try {
+    const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const mk = delegate => GestureRecognizer.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task", delegate },
+      runningMode: "VIDEO", numHands: 2 });
+    recognizer = await mk("GPU").catch(() => mk("CPU"));
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
+    await new Promise(ok => video.addEventListener("loadeddata", ok, { once: true }));
+    camc.width = video.videoWidth; camc.height = video.videoHeight;
+    camReady = true; camMsg.classList.add("off");
+    loop();
+  } catch (e) {
+    console.warn(e); camFailed = true; camMsg.textContent = T[lang].camOff; camMsg.style.whiteSpace = "pre-line";
+  }
+}
+
+// ══ 시작 ══
+buildTabs();
+applyLang();
+runIntro();
+initCamera();
+</script>
+</body>
+</html>

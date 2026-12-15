@@ -6,7 +6,7 @@
 <title>ことばの前に</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400&family=Noto+Sans+SC:wght@400&family=Poppins:wght@400&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400&family=Noto+Sans+SC:wght@400&family=Poppins:wght@400&family=ZCOOL+KuaiLe&family=Ma+Shan+Zheng&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
@@ -62,7 +62,7 @@ body{
 /* ── 푸터 ── */
 #footer-area{
   flex-shrink:0;width:100%;
-  padding:clamp(8px,2vmin,20px) 24px clamp(12px,3vmin,28px);
+  padding:clamp(8px,2vmin,20px) 24px 50px;
   display:flex;justify-content:center;
 }
 
@@ -108,7 +108,22 @@ body{
 #front path,#flap path{stroke:none;}
 #front svg>path{filter:drop-shadow(0 0 2px rgba(40,45,55,.10));}
 #flap svg{filter:drop-shadow(0 2px 3px rgba(40,45,55,.12));}
+
+/* ── 봉투에 담긴 뒤 QR 오버레이 ── */
+body.sending #topbar{pointer-events:none;opacity:.35}
+body.sending #env{pointer-events:none}
+#qr-ov{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(14px,3vh,26px);padding:24px;text-align:center;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;visibility:hidden;transition:opacity .7s,visibility .7s;color:#1A1A1A}
+#qr-ov.on{opacity:1;visibility:visible}
+#qr-title{font-size:clamp(20px,2.6vw,30px);letter-spacing:-.02em;margin-bottom:clamp(10px,2vmin,22px)}
+#qr-sub{font-size:clamp(13px,1.4vw,17px);color:#808080;line-height:1.7;white-space:nowrap}
+#qr-box{width:clamp(180px,26vmin,260px);aspect-ratio:1;padding:16px;background:#fff;border:1px solid #e8e4dc;border-radius:18px}
+#qr-box svg{width:100%;height:100%;display:block}
+#qr-home{height:48px;padding:0 36px;border-radius:999px;border:none;background:#161413;color:#fff;font:inherit;font-size:16px;cursor:pointer;margin-top:clamp(18px,3.5vmin,36px)}
+#qr-home:hover{opacity:.85}
 </style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/KyoboHandwriting2025@1.0.0/KyoboHandwriting2025.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/KAWAIITEGAKIMOJI@1.0.0/KAWAIITEGAKIMOJI.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-light.css">
 </head>
 <body>
 
@@ -147,6 +162,9 @@ body{
 <p id="sub-text" data-lang="ja">封筒を押して、誰かが残した手紙を読んでみましょう。</p>
 </footer>
 
+<!-- QR 오버레이 (편지를 봉투에 담은 뒤) -->
+<div id="qr-ov"><div id="qr-title"></div><div id="qr-box"></div><div id="qr-sub"></div><button id="qr-home"></button></div>
+
 <script>
 /* ===== 번역 ===== */
 const LANGS = {
@@ -168,14 +186,14 @@ function setLang(lang) {
   hint.textContent = LANGS[lang].hint;
   hint.style.fontFamily = LANGS[lang].font;
   hint.style.fontWeight = '400';
-  setPostcard(LANGS[lang].img).catch(()=>{});
+  if(!sending) refreshCard().catch(()=>{});
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setLang(t.dataset.lang)));
 document.getElementById('write-btn').addEventListener('click', () => startWriting(curLang));
 
 function startWriting(lang) {
-  // 다음 화면 연결 예정
-  console.log('startWriting:', lang);
+  // 손글씨 화면(write.html)으로 이동 — 선택한 언어를 # 뒤에 붙여 전달
+  location.href = 'write.html#' + lang;
 }
 
 /* ===== 봉투 애니메이션 (envelope_clear.html) ===== */
@@ -226,6 +244,7 @@ function renderFrost(open,turn){
 }
 
 let t = 0;  // 0 = 닫힘
+let fl = 1, step = 0, frontSrc = '', backSrc = '';  // fl: 뒤집기 scaleX, step: 0닫힘 1앞 2뒤 3앞(다시)
 let portrait = true, raf = 0, done = null;
 const clamp=v=>Math.min(1,Math.max(0,v));
 const ease=v=>v<.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2;
@@ -241,7 +260,7 @@ function render(){
   const y = mix(mix(180,-170,slide), -110, turn);
   const rot = portrait ? mix(-90,0,turn) : 0;
   const k = mix(1, 474/330, turn);
-  card.style.transform=`translate(-50%,-50%) translateY(${y}px) rotate(${rot}deg) scale(${k})`;
+  card.style.transform=`translate(-50%,-50%) translateY(${y}px) rotate(${rot}deg) scale(${k}) scaleX(${fl})`;
   card.style.zIndex = turn>0 ? 8 : 3;
   env.style.transform=`translateY(${mix(0,110,turn)}px) rotate(${mix(-3,0,seg(0,.3))}deg)`;
   renderFrost(open,turn);
@@ -275,7 +294,39 @@ async function sendToEnvelope(src){
 }
 
 /* 클릭/터치: 열기↔닫기 (애니메이션 중 무시) */
-env.onclick=()=>{ if(!done) play(t>.5?0:1); };
+let flipping = false;
+let autoFlip = 0;
+function flipTo(src){
+  return new Promise(res=>{
+    flipping = true;
+    const D = 260, s0 = performance.now();
+    let swapped = false;
+    (function tick(now){
+      const p = clamp((now - s0) / (D*2));
+      fl = Math.max(.001, Math.abs(1 - p*2));
+      if(p >= .5 && !swapped){ swapped = true; art.src = src; }
+      render();
+      if(p < 1) requestAnimationFrame(tick); else { fl = 1; render(); flipping = false; res(); }
+    })(s0);
+  });
+}
+env.onclick = async () => {
+  if(done || flipping) return;
+  if(!backSrc){ play(t>.5?0:1); step = t>.5?0:1; return; }   // 편지가 없는 기본 화면은 열기↔닫기
+  clearTimeout(autoFlip);
+  if(step === 0){
+    step = 1; await play(1);
+    // 엽서가 꺼내지고 0.2초 뒤 자동으로 뒷면이 나온다 (그 전에 눌러도 바로 뒷면)
+    autoFlip = setTimeout(() => { if(step === 1 && !flipping && !done){ step = 2; flipTo(backSrc); } }, 200);
+  }
+  else if(step === 1){ step = 2; await flipTo(backSrc); }
+  else if(step === 2){
+    step = 3; await flipTo(frontSrc);
+    // 앞면이 다시 나오고 0.2초 뒤 자동으로 봉투에 들어간다 (그 전에 눌러도 바로 들어감)
+    autoFlip = setTimeout(() => { if(step === 3 && !flipping && !done){ step = 0; play(0); } }, 200);
+  }
+  else { step = 0; await play(0); }
+};
 
 /* 스케일·위치 조정 (ResizeObserver) */
 // 열린 상태 콘텐츠 경계 (stage 좌표): X 190~710, Y 204~990
@@ -298,8 +349,88 @@ const ro = new ResizeObserver(entries => {
 ro.observe(mainArea);
 
 /* 엽서 로드 */
-setLang('ja');
-render();
+// 손글씨 화면에서 돌아오면 고르던 언어를 유지
+/* ===== 편지 보관·표시 (make.html에서 저장한 localStorage 'kotoba.letters') ===== */
+let sending = false, shown = null, cardSeq = 0, PC = null;
+const loadPC = async () => PC || (PC = await import('./postcard.js'));
+async function refreshCard(){
+  clearTimeout(autoFlip);
+  const seq = ++cardSeq;
+  if(shown){
+    try{
+      const { composePostcard, COUNTRIES } = await loadPC();
+      const url = await composePostcard({ country: curLang, keys: shown.keys, lang: curLang });
+      if(seq === cardSeq){
+        const c = COUNTRIES.find(x => x.id === curLang) || COUNTRIES[0];
+        backSrc = url; frontSrc = c.img; fl = 1; step = (t > .5 ? 1 : 0);
+        return setPostcard(frontSrc);
+      }
+      return;
+    }catch(e){ console.warn(e); }
+  }
+  backSrc = ''; frontSrc = LANGS[curLang].img; step = (t > .5 ? 1 : 0);
+  return setPostcard(frontSrc);
+}
+let letters = [];
+try{ letters = JSON.parse(localStorage.getItem('kotoba.letters')||'[]'); }catch(e){}
+const ownId = sessionStorage.getItem('kotoba.own');           // 방금 쓴 사람이 돌아온 경우 1회만 자기 편지를 건너뜀
+sessionStorage.removeItem('kotoba.own');
+const pendingId = sessionStorage.getItem('kotoba.pending');
+const wantSend = new URLSearchParams(location.search).get('send') && pendingId;
+const mine = wantSend ? letters.find(x => x.id === pendingId) : null;
+
+const QTXT = {
+  ja:{ t:'はがきが封筒に入りました', s:'スマートフォンでQRコードを読み取って、はがきを持ち帰りましょう。', b:'はじめに戻る' },
+  ko:{ t:'엽서가 봉투에 담겼어요', s:'스마트폰으로 QR을 스캔해서 엽서를 간직하세요.', b:'처음으로' },
+  zh:{ t:'明信片已放进信封', s:'用手机扫描二维码，把明信片带回家。', b:'回到开头' },
+  en:{ t:'Your postcard is in the envelope', s:'Scan the QR code with your phone to keep your postcard.', b:'Back to start' },
+};
+// 휴대폰이 열 수 있는 주소여야 하므로 localhost/로컬 IP에서는 공개 주소(GitHub Pages)를 사용
+const PUBLIC_BASE = localStorage.getItem('kotoba.publicBase') || 'https://csyntaxx.github.io/hand-body-language/';
+function viewURL(e){
+  const hn = location.hostname;
+  const local = !hn || hn === 'localhost' || hn.endsWith('.local') || /^(127\.|0\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hn) || location.protocol === 'file:';
+  const base = local ? PUBLIC_BASE : new URL('.', location.href).href;
+  return base + 'view.html#l=' + e.lang + '&c=' + e.country + '&k=' + e.keys.join('.');
+}
+function loadScript(src){ return new Promise((ok,no)=>{ const x=document.createElement('script'); x.src=src; x.onload=ok; x.onerror=no; document.head.append(x); }); }
+async function showQR(e){
+  const q = QTXT[e.lang];
+  document.getElementById('qr-title').textContent = q.t;
+  document.getElementById('qr-sub').textContent = q.s;
+  const home = document.getElementById('qr-home'); home.textContent = q.b;
+  const f = LANGS[e.lang].font;
+  ['qr-title','qr-sub','qr-home'].forEach(id => document.getElementById(id).style.fontFamily = f);
+  try{
+    await loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js');
+    const qr = qrcode(0,'M'); qr.addData(viewURL(e)); qr.make();
+    document.getElementById('qr-box').innerHTML = qr.createSvgTag({ cellSize:4, margin:0, scalable:true });
+  }catch(err){ document.getElementById('qr-box').textContent = viewURL(e); }
+  home.onclick = () => { sessionStorage.setItem('kotoba.own', e.id); sessionStorage.removeItem('kotoba.pending'); location.href = 'index.html'; };
+  document.getElementById('qr-ov').classList.add('on');
+}
+
+(async () => {
+  if(mine){
+    // 방금 만든 엽서가 봉투 안으로 들어가는 장면 → QR
+    sending = true; shown = mine; document.body.classList.add('sending');
+    setLang(mine.lang); render();
+    try{
+      const { composePostcard } = await loadPC();
+      const url = await composePostcard({ country: mine.country, keys: mine.keys, lang: mine.lang });
+      await new Promise(r => setTimeout(r, 500));
+      await sendToEnvelope(url);
+    }catch(err){ console.warn(err); }
+    await new Promise(r => setTimeout(r, 900));
+    showQR(mine);
+  } else {
+    // 첫 화면: 가장 최근에 남겨진 편지가 있으면 그 언어로 시작하고, 봉투에서 그 편지가 열린다
+    shown = [...letters].reverse().find(x => x.id !== ownId) || null;
+    const h = location.hash.slice(1);
+    setLang(LANGS[h] ? h : (shown ? shown.lang : 'ja'));
+    render();
+  }
+})();
 </script>
 </body>
 </html>
