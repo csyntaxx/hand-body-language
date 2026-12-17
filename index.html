@@ -255,11 +255,11 @@ function render(){
   const open=seg(0,.28), slide=seg(.28,.58), turn=seg(.6,.86), zoom=seg(.82,1);
   flap.style.transform=`perspective(1400px) rotateX(${180*open}deg)`;
   flap.style.zIndex = open>.5 ? 2 : 5;
-  const w=portrait?264:352, h=portrait?352:264;
+  const w=portrait?330:440, h=portrait?440:330;
   card.style.width=w+'px'; card.style.height=h+'px';
   const y = mix(mix(180,-170,slide), -110, turn);
   const rot = portrait ? mix(-90,0,turn) : 0;
-  const k = mix(1, 474/330, turn);
+  const k = mix(1, 474*0.8/330, turn);
   card.style.transform=`translate(-50%,-50%) translateY(${y}px) rotate(${rot}deg) scale(${k}) scaleX(${fl})`;
   card.style.zIndex = turn>0 ? 8 : 3;
   env.style.transform=`translateY(${mix(0,110,turn)}px) rotate(${mix(-3,0,seg(0,.3))}deg)`;

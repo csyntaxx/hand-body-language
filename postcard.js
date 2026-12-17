@@ -29,7 +29,7 @@ export const FONT_STACK = '"KyoboHandwriting2025","KAWAIITEGAKIMOJI","KTEGAKI","
 
 // ── 엽서 원본 크기(474×632) 기준 좌표 ──
 const SRC_W = 474, SRC_H = 632;
-const SCALE = 2;
+const SCALE = 4;
 // 뒷면 엽서 가로줄(345·387·429) 바로 위, 첫 줄부터 한 줄씩 이어서
 const TEXT  = { cx: 237, y: [339, 381, 423], maxW: 400, size: 18 };
 const INK   = "#1A1A1A";
