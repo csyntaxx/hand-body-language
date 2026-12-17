@@ -149,8 +149,8 @@ function path(pts,dx){
 const NS='http://www.w3.org/2000/svg',box=document.getElementById('text'),go=document.getElementById('go');
 let queue=[],lang='ja',skip=false,run=0;
 // 일본어 문장부호 (KanjiVG에 없는 것은 직접 그림)
-const PUNCT={'、':[['M14 72 Q24 80 30 90'],50],'，':[['M22 72 Q28 84 18 94'],50],'。':[['M24 70 C10 70 10 92 24 92 C38 92 38 70 24 70'],50],
- '！':[['M44 14 L43 66','M43 86 L43.5 88'],86],'？':[['M24 28 C30 8 72 10 68 34 C66 50 46 50 46 68','M46 86 L46.5 88'],92]};
+const PUNCT={'、':[['M14 72 Q24 80 30 90'],100],'，':[['M22 72 Q28 84 18 94'],100],'。':[['M24 70 C10 70 10 92 24 92 C38 92 38 70 24 70'],100],
+ '！':[['M44 14 L43 66','M43 86 L43.5 88'],100],'？':[['M24 28 C30 8 72 10 68 34 C66 50 46 50 46 68','M46 86 L46.5 88'],100]};
 function addPath(svg,d,transform){const e=document.createElementNS(NS,'path');e.setAttribute('d',d);if(transform)e.setAttribute('transform',transform);e.style.visibility='hidden';svg.append(e);queue.push({e,rest:0})}
 function word(text){
   const svg=document.createElementNS(NS,'svg');let x=0;
