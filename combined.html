@@ -607,26 +607,27 @@
 
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       video.srcObject = stream;
-      video.addEventListener("loadedmetadata", () => {
-        canvas.width  = video.videoWidth;
-        canvas.height = video.videoHeight;
-        status.textContent = "손을 카메라에 보여주세요";
-        requestAnimationFrame(detect);
-      });
+      await video.play();
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      status.textContent = "손을 카메라에 보여주세요";
+      requestAnimationFrame(detect);
     }
 
     // 매 프레임: 현재 모드에 맞는 인식만 실행
     function detect() {
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (video.readyState < 2) { requestAnimationFrame(detect); return; }
+      try {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      if (currentMode === "hand") {
-        const result = gestureRecognizer.recognizeForVideo(video, performance.now());
-        runHandFrame(result);
-      } else {
-        const result = poseLandmarker.detectForVideo(video, performance.now());
-        runBodyFrame(result.landmarks?.[0] ?? null);
-      }
-
+        if (currentMode === "hand") {
+          const result = gestureRecognizer.recognizeForVideo(video, performance.now());
+          runHandFrame(result);
+        } else {
+          const result = poseLandmarker.detectForVideo(video, performance.now());
+          runBodyFrame(result.landmarks?.[0] ?? null);
+        }
+      } catch (_) {}
       requestAnimationFrame(detect);
     }
 

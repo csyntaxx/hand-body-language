@@ -260,13 +260,12 @@
 
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       video.srcObject = stream;
-      video.addEventListener("loadedmetadata", () => {
-        canvas.width  = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ui = createLetterUI(document.querySelector('.container'));
-        status.textContent = "손을 카메라에 보여주세요";
-        requestAnimationFrame(detect);
-      });
+      await video.play();
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ui = createLetterUI(document.querySelector('.container'));
+      status.textContent = "손을 카메라에 보여주세요";
+      requestAnimationFrame(detect);
     }
 
     // ── 편지에 넘길 제스처 고르기 ──
@@ -290,23 +289,25 @@
 
     // ── 매 프레임 처리 ──
     function detect() {
-      const result = gestureRecognizer.recognizeForVideo(video, performance.now());
+      if (video.readyState < 2) { requestAnimationFrame(detect); return; }
+      try {
+        const result = gestureRecognizer.recognizeForVideo(video, performance.now());
 
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      for (const lm of result.landmarks) {
-        drawConnections(lm);
-        drawPoints(lm);
-      }
+        for (const lm of result.landmarks) {
+          drawConnections(lm);
+          drawPoints(lm);
+        }
 
-      const custom = detectCustomGestures(result);
-      updateGestureUI(result.gestures, custom);
-      if (debugMode) updateDebugPanel(result);
+        const custom = detectCustomGestures(result);
+        updateGestureUI(result.gestures, custom);
+        if (debugMode) updateDebugPanel(result);
 
-      // 편지 작성 모듈 업데이트 (인식 코드 무변경)
-      const rawGesture = pickRawGesture(result, custom);
-      ui?.onGesture(rawGesture);
-
+        // 편지 작성 모듈 업데이트 (인식 코드 무변경)
+        const rawGesture = pickRawGesture(result, custom);
+        ui?.onGesture(rawGesture);
+      } catch (_) {}
       requestAnimationFrame(detect);
     }
 

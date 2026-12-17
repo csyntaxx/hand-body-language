@@ -577,26 +577,27 @@
 
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       video.srcObject = stream;
-      video.addEventListener("loadedmetadata", () => {
-        canvas.width  = video.videoWidth;
-        canvas.height = video.videoHeight;
-        statusEl.textContent = "양손으로 ㄴ 자를 만들어 프레임을 잡아주세요";
-        requestAnimationFrame(detect);
-      });
+      await video.play();
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      statusEl.textContent = "양손으로 ㄴ 자를 만들어 프레임을 잡아주세요";
+      requestAnimationFrame(detect);
     }
 
     // ── 메인 루프 ──
     function detect() {
-      const result    = handLandmarker.detectForVideo(video, performance.now());
-      const lshape    = detectBothLShapes(result);
-      const detected  = lshape !== null;
+      if (video.readyState < 2) { requestAnimationFrame(detect); return; }
+      try {
+        const result    = handLandmarker.detectForVideo(video, performance.now());
+        const lshape    = detectBothLShapes(result);
+        const detected  = lshape !== null;
 
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      stateTick(detected, lshape?.pts ?? null);
-      updateUI(detected, lshape?.pts ?? null);
-      if (debugMode) updateDebug(result, lshape?.pts ?? null);
-
+        stateTick(detected, lshape?.pts ?? null);
+        updateUI(detected, lshape?.pts ?? null);
+        if (debugMode) updateDebug(result, lshape?.pts ?? null);
+      } catch (_) {}
       requestAnimationFrame(detect);
     }
 

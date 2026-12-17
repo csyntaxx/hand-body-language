@@ -395,32 +395,33 @@
 
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       video.srcObject = stream;
-      video.addEventListener("loadedmetadata", () => {
-        canvas.width  = video.videoWidth;
-        canvas.height = video.videoHeight;
-        status.textContent = "상반신 전체가 보이게 서 주세요";
-        requestAnimationFrame(detect);
-      });
+      await video.play();
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      status.textContent = "상반신 전체가 보이게 서 주세요";
+      requestAnimationFrame(detect);
     }
 
     // ── 메인 루프 ──
     function detect() {
-      const result = poseLandmarker.detectForVideo(video, performance.now());
+      if (video.readyState < 2) { requestAnimationFrame(detect); return; }
+      try {
+        const result = poseLandmarker.detectForVideo(video, performance.now());
 
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      let lm = null;
-      if (result.landmarks?.length > 0) {
-        lm = result.landmarks[0];
-        drawPose(lm);
-      }
+        let lm = null;
+        if (result.landmarks?.length > 0) {
+          lm = result.landmarks[0];
+          drawPose(lm);
+        }
 
-      const detected = lm ? detectGesture(lm) : "STEP_BACK";
-      const hold     = updateHold(detected);
-      updateUI(detected, hold);
+        const detected = lm ? detectGesture(lm) : "STEP_BACK";
+        const hold     = updateHold(detected);
+        updateUI(detected, hold);
 
-      if (debugMode && lm) updateDebugPanel(lm);
-
+        if (debugMode && lm) updateDebugPanel(lm);
+      } catch (_) {}
       requestAnimationFrame(detect);
     }
 

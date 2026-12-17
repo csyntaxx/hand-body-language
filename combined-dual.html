@@ -570,52 +570,53 @@
 
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       video.srcObject = stream;
-      video.addEventListener("loadedmetadata", () => {
-        canvas.width  = video.videoWidth;
-        canvas.height = video.videoHeight;
-        status.textContent = "손과 상반신을 카메라에 보여주세요";
-        requestAnimationFrame(detect);
-      });
+      await video.play();
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      status.textContent = "손과 상반신을 카메라에 보여주세요";
+      requestAnimationFrame(detect);
     }
 
     function detect() {
+      if (video.readyState < 2) { requestAnimationFrame(detect); return; }
       updateFPS();
       frameCount++;
 
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      try {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      const ts = performance.now();
+        const ts = performance.now();
 
-      if (alternating) {
-        // 성능 부족 시: 짝수 프레임=손, 홀수 프레임=팔 (각 모델 30fps)
-        if (frameCount % 2 === 0) {
-          cachedHandResult = gestureRecognizer.recognizeForVideo(video, ts);
+        if (alternating) {
+          // 성능 부족 시: 짝수 프레임=손, 홀수 프레임=팔 (각 모델 30fps)
+          if (frameCount % 2 === 0) {
+            cachedHandResult = gestureRecognizer.recognizeForVideo(video, ts);
+          } else {
+            const r = poseLandmarker.detectForVideo(video, ts);
+            cachedPoseLm = r.landmarks?.[0] ?? null;
+          }
         } else {
+          // 성능 충분 시: 매 프레임 두 모델 모두 실행
+          cachedHandResult = gestureRecognizer.recognizeForVideo(video, ts);
           const r = poseLandmarker.detectForVideo(video, ts);
           cachedPoseLm = r.landmarks?.[0] ?? null;
         }
-      } else {
-        // 성능 충분 시: 매 프레임 두 모델 모두 실행
-        cachedHandResult = gestureRecognizer.recognizeForVideo(video, ts);
-        const r = poseLandmarker.detectForVideo(video, ts);
-        cachedPoseLm = r.landmarks?.[0] ?? null;
-      }
 
-      // 항상 최신 캐시 기준으로 그리기 + UI 갱신
-      if (cachedPoseLm)     drawPose(cachedPoseLm);
-      if (cachedHandResult) drawHands(cachedHandResult);
+        // 항상 최신 캐시 기준으로 그리기 + UI 갱신
+        if (cachedPoseLm)     drawPose(cachedPoseLm);
+        if (cachedHandResult) drawHands(cachedHandResult);
 
-      const poseDetected = cachedPoseLm ? detectPoseGesture(cachedPoseLm) : "STEP_BACK";
-      const poseHold     = updateHold(poseDetected);
-      const handCustom   = cachedHandResult ? detectCustomGestures(cachedHandResult) : null;
-      const handGestures = cachedHandResult?.gestures ?? [];
+        const poseDetected = cachedPoseLm ? detectPoseGesture(cachedPoseLm) : "STEP_BACK";
+        const poseHold     = updateHold(poseDetected);
+        const handCustom   = cachedHandResult ? detectCustomGestures(cachedHandResult) : null;
+        const handGestures = cachedHandResult?.gestures ?? [];
 
-      updateUI(poseDetected, poseHold, handCustom, handGestures);
-      if (debugMode) updateDebug(
-        cachedHandResult ?? { landmarks: [], gestures: [] },
-        cachedPoseLm
-      );
-
+        updateUI(poseDetected, poseHold, handCustom, handGestures);
+        if (debugMode) updateDebug(
+          cachedHandResult ?? { landmarks: [], gestures: [] },
+          cachedPoseLm
+        );
+      } catch (_) {}
       requestAnimationFrame(detect);
     }
 
