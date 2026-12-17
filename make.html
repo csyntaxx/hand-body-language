@@ -943,7 +943,7 @@ async function initCamera() {
       runningMode: "VIDEO", numHands: 2 });
     recognizer = await mk("GPU").catch(() => mk("CPU"));
     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: true });
-    await new Promise(ok => video.addEventListener("loadeddata", ok, { once: true }));
+    await new Promise(ok => video.addEventListener("loadedmetadata", ok, { once: true }));
     camc.width = video.videoWidth; camc.height = video.videoHeight;
     camReady = true; camMsg.classList.add("off");
     loop();

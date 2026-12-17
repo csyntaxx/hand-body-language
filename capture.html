@@ -564,19 +564,20 @@
       const vision = await FilesetResolver.forVisionTasks(
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
       );
-      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+      const mkHL = delegate => HandLandmarker.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath:
             "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-          delegate: "GPU",
+          delegate,
         },
         runningMode: "VIDEO",
         numHands: 2,
       });
+      handLandmarker = await mkHL("GPU").catch(() => mkHL("CPU"));
 
       const stream = await navigator.mediaDevices.getUserMedia({ video: true });
       video.srcObject = stream;
-      video.addEventListener("loadeddata", () => {
+      video.addEventListener("loadedmetadata", () => {
         canvas.width  = video.videoWidth;
         canvas.height = video.videoHeight;
         statusEl.textContent = "양손으로 ㄴ 자를 만들어 프레임을 잡아주세요";
