@@ -169,7 +169,7 @@ function build(){
   const paras=lang==='ko'?PARAS.map(t=>t.split('\n').map(l=>l.split(' '))):lang==='en'?EN.map(t=>t.split('\n').map(l=>l.split(' '))):(lang==='ja'?JA:ZH).map(p=>p.map(l=>l.split('|')));
   for(const lines of paras){
     const p=document.createElement('p'),sr=document.createElement('span');sr.className='sr';sr.textContent=lines.map(l=>l.join(lang==='ko'||lang==='en'?' ':'')).join('\n');p.append(sr);
-    for(const words of lines){const line=document.createElement('div');line.className='line';line.setAttribute('aria-hidden','true');words.forEach(t=>line.append(word(t)));p.append(line)}
+    for(const words of lines){const line=document.createElement('div');line.className='line';line.setAttribute('aria-hidden','true');if(lang==='ja'||lang==='zh')line.style.columnGap='0px';words.forEach(t=>line.append(word(t)));p.append(line)}
     queue.at(-1).rest+=420;box.append(p);
   }
 }
