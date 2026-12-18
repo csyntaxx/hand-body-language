@@ -88,7 +88,7 @@ const AB={
  W:[70,'M2 14L19 88L35 36L51 88L68 14'],
  ',':[10,'M6 85C10 90 7 96 2 102'],'.':[9,'M4 86L5 87'],'!':[12,'M7 14L6 66','M6 86L6.5 87']
 };
-const SPEED=.6; // 선 1단위를 긋는 시간(ms). 작을수록 빠름
+const SPEED=.3; // 선 1단위를 긋는 시간(ms). 작을수록 빠름
 
 // ---------- 자모 획 (0~1 좌표, 획순대로) ----------
 const L=(...n)=>{const p=[];for(let i=0;i<n.length;i+=2)p.push([n[i],n[i+1]]);return p};
@@ -155,13 +155,13 @@ function addPath(svg,d,transform){const e=document.createElementNS(NS,'path');e.
 function word(text){
   const svg=document.createElementNS(NS,'svg');let x=0;
   for(const ch of text){let w;
-    if(lang==='en'&&AB[ch]){const[aw,...ds]=AB[ch],t=`rotate(${r(9)} ${x+aw/2} 66) translate(${x} ${r(6)})`;ds.forEach(d=>addPath(svg,d,t));x+=aw+8;queue.at(-1).rest=/[.!,]/.test(ch)?260:20;continue}
+    if(lang==='en'&&AB[ch]){const[aw,...ds]=AB[ch],t=`rotate(${r(9)} ${x+aw/2} 66) translate(${x} ${r(6)})`;ds.forEach(d=>addPath(svg,d,t));x+=aw+8;queue.at(-1).rest=/[.!,]/.test(ch)?130:10;continue}
     const tilt=`rotate(${r(11)} ${x+50} 55) translate(0 ${r(9)})`;
     if(PUNCT[ch]){PUNCT[ch][0].forEach(d=>addPath(svg,d,`${tilt} translate(${x} 0)`));w=PUNCT[ch][1]}
     else if(lang==='zh'&&HZ[ch]){HZ[ch].forEach(s=>addPath(svg,'M'+s[0]+s.slice(1).map(p=>'L'+p).join(''),`${tilt} translate(${x+4} 4) scale(.92)`));w=100}
     else if(KVG[ch]){KVG[ch].forEach(d=>addPath(svg,d,`${tilt} translate(${x} 2) scale(.92)`));w=100}
     else{const[strokes,gw]=glyph(ch);strokes.forEach(s=>addPath(svg,path(s,x),tilt));w=gw}
-    x+=w-6;if(queue.length)queue.at(-1).rest=/[.!,、。！？，]/.test(ch)?260:25}
+    x+=w-6;if(queue.length)queue.at(-1).rest=/[.!,、。！？，]/.test(ch)?130:13}
   svg.setAttribute('viewBox',`0 0 ${x} 100`);svg.style.width=`calc(var(--h)*${x/100})`;if(queue.length)queue.at(-1).rest+=lang==='ko'?60:0;return svg;
 }
 function build(){
@@ -170,14 +170,14 @@ function build(){
   for(const lines of paras){
     const p=document.createElement('p'),sr=document.createElement('span');sr.className='sr';sr.textContent=lines.map(l=>l.join(lang==='ko'||lang==='en'?' ':'')).join('\n');p.append(sr);
     for(const words of lines){const line=document.createElement('div');line.className='line';line.setAttribute('aria-hidden','true');if(lang==='ja'||lang==='zh')line.style.columnGap='0px';words.forEach(t=>line.append(word(t)));p.append(line)}
-    queue.at(-1).rest+=420;box.append(p);
+    queue.at(-1).rest+=210;box.append(p);
   }
 }
 
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 function finish(){skip=true;queue.forEach(({e})=>{e.getAnimations().forEach(a=>a.cancel());e.style.visibility='';e.style.strokeDasharray=''});go.classList.add('show')}
 async function play(){
-  const id=run;await sleep(400);
+  const id=run;await sleep(200);
   for(const{e,rest}of queue){
     if(skip||id!==run)return;
     const len=e.getTotalLength();
